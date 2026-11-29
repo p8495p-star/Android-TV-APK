@@ -1,0 +1,25 @@
+name: Inspect updater method exact source
+on:
+  push:
+    branches:
+      - fix/recent-apps-installer-file-lock
+    paths:
+      - ".github/workflows/inspect-updater-method.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print updater method
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat recent-apps-glass-v0.2.2-source.part-*.b64 | base64 --decode > /tmp/src.tar.xz
+          echo "b577298f241af04971939727529e73210b1c88cf6711467acca5e8d285b58b77  /tmp/src.tar.xz" | sha256sum --check -
+          mkdir -p /tmp/src
+          tar -xJf /tmp/src.tar.xz -C /tmp/src
+          sed -n '1025,1095p' /tmp/src/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java
+          echo "=== current build patch ==="
+          grep -nE -C 4 'installUpdate|PackageInstaller|session.commit|session.close|openWrite' apply_ui_layout_023.py || true
