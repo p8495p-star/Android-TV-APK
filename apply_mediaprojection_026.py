@@ -345,7 +345,7 @@ main = main.replace(
 # Update the settings summary introduced in 0.2.5.
 main = main.replace(
     'Build.VERSION.SDK_INT < 30 ? "нужен Android 11+"',
-    'Build.VERSION.SDK_INT < 21 ? "нужен Android 5.0+" : "Android 5.0+; на Android 10 нужно разрешение"')
+    'Build.VERSION.SDK_INT < 21 ? "нужен Android 5.0+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30) ? "включены, хранятся только на ТВ" : "выключены") : (Build.VERSION.SDK_INT < 30 ? "нужна служба и разрешение на захват" : "нужна служба специальных возможностей"))')
 
 main = main.replace(
     'boolean supported = Build.VERSION.SDK_INT >= 30 && accessibility;',
