@@ -45,12 +45,12 @@ jobs:
           xz --test recent-apps-glass-v0.2.1-source.tar.xz
           mkdir -p "$RUNNER_TEMP/recent-apps"
           tar -xJf recent-apps-glass-v0.2.1-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/build.sh"
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1-v0.2.1/build.sh"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1-v0.2.1/src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
 
       - name: Prepare version metadata
         run: |
-          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1"
           sed -i 's/0\.2\.0/0.2.1/g' BUILD_STATUS.md
           python3 scripts/check_project.py
           bash -n build.sh
@@ -85,7 +85,7 @@ jobs:
 
       - name: Build, sign and verify APK
         run: |
-          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1"
           chmod +x build.sh
           ./build.sh
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/RecentAppsGlass.apk
