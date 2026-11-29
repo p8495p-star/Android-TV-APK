@@ -1,12 +1,13 @@
-name: Build and Release Recent Apps Glass 0.2.3
+name: Build and Release Recent Apps Glass 0.2.4
 
 on:
   push:
     branches:
-      - ui/recent-apps-glass-0.2.3
+      - fix/recent-apps-installer-file-lock
     paths:
       - "apply_ui_layout_023.py"
-      - ".github/workflows/build-recent-apps-glass-v0.2.3.yml"
+      - "apply_installer_fix_024.py"
+      - ".github/workflows/build-recent-apps-glass-v0.2.4.yml"
   workflow_dispatch:
 
 permissions:
@@ -18,8 +19,8 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      VERSION_CODE: "203"
-      VERSION_NAME: "0.2.3"
+      VERSION_CODE: "204"
+      VERSION_NAME: "0.2.4"
       HAS_SIGNING_BUNDLE: ${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 }}
 
     steps:
@@ -44,21 +45,27 @@ jobs:
           cat recent-apps-glass-v0.2.2-source.part-*.b64 | base64 --decode > recent-apps-glass-v0.2.2-source.tar.xz
           echo "b577298f241af04971939727529e73210b1c88cf6711467acca5e8d285b58b77  recent-apps-glass-v0.2.2-source.tar.xz" | sha256sum --check -
           xz --test recent-apps-glass-v0.2.2-source.tar.xz
-          mkdir -p "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3"
-          tar -xJf recent-apps-glass-v0.2.2-source.tar.xz -C "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3" --strip-components=1
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3/build.sh"
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3/src/ru/pro100tehnika/recentapps/MainActivity.java"
+          mkdir -p "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4"
+          tar -xJf recent-apps-glass-v0.2.2-source.tar.xz -C "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4" --strip-components=1
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4/build.sh"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4/src/ru/pro100tehnika/recentapps/MainActivity.java"
 
       - name: Apply compact frameless TV layout
         run: |
-          python3 apply_ui_layout_023.py "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3"
-          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3"
+          python3 apply_ui_layout_023.py "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4"
+          bash -n build.sh
+
+      - name: Fix PackageInstaller stream lifetime and validate
+        run: |
+          python3 apply_installer_fix_024.py "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4"
           python3 scripts/check_project.py
           bash -n build.sh
 
       - name: Fix Java final focus reference
         run: |
-          python3 - "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3/src/ru/pro100tehnika/recentapps/MainActivity.java" <<'PY'
+          python3 - "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4/src/ru/pro100tehnika/recentapps/MainActivity.java" <<'PY'
           from pathlib import Path
           import sys
           path = Path(sys.argv[1])
@@ -102,7 +109,7 @@ jobs:
 
       - name: Build, sign and verify APK
         run: |
-          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.3"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.4"
           chmod +x build.sh
           ./build.sh
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/RecentAppsGlass.apk
@@ -113,7 +120,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RecentAppsGlass-0.2.3-APK
+          name: RecentAppsGlass-0.2.4-APK
           path: artifacts/*
           if-no-files-found: error
           retention-days: 30
@@ -122,11 +129,11 @@ jobs:
         if: ${{ steps.signing.outcome == 'success' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.3
-          target_commitish: ui/recent-apps-glass-0.2.3
-          name: Recent Apps Glass 0.2.3
+          tag_name: v0.2.4
+          target_commitish: fix/recent-apps-installer-file-lock
+          name: Recent Apps Glass 0.2.4
           body: |
-            Recent Apps Glass 0.2.3 for Android TV.
+            Recent Apps Glass 0.2.4 for Android TV.
 
             - Removed the large outer frame around the recent-apps deck.
             - App cards and utility tiles are approximately 50% smaller.
