@@ -343,7 +343,13 @@ main = main.replace(
     'getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30)')
 
 # Update the settings summary introduced in 0.2.5.
-summary_pattern = r'(?m)^(\\s*\\+ "\\nСнимки экранов: " \\+ ).*
+summary_lines = main.splitlines()
+summary_indexes = [i for i, line in enumerate(summary_lines) if 'Снимки экранов:' in line]
+if len(summary_indexes) != 1:
+    raise SystemExit(f"Expected one screenshot settings summary line, found {len(summary_indexes)}")
+summary_lines[summary_indexes[0]] = r'                    + "\nСнимки экранов: " + (Build.VERSION.SDK_INT < 21 ? "нужен Android 5.0+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30) ? "включены, хранятся только на ТВ" : "выключены") : "нужна служба специальных возможностей"))'
+main = "\n".join(summary_lines) + ("\n" if main.endswith("\n") else "")
+
 main = main.replace(
     'boolean supported = Build.VERSION.SDK_INT >= 30 && accessibility;',
     'boolean supported = Build.VERSION.SDK_INT >= 21 && accessibility;')
