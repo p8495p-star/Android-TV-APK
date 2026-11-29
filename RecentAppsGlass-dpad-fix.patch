@@ -1,0 +1,220 @@
+--- a/RecentAppsGlass/src/ru/pro100tehnika/recentapps/MainActivity.java
++++ b/RecentAppsGlass/src/ru/pro100tehnika/recentapps/MainActivity.java
+@@ -27,7 +27,6 @@
+ import android.text.TextUtils;
+ import android.util.TypedValue;
+ import android.view.Gravity;
+-import android.view.KeyEvent;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import android.view.ViewOutlineProvider;
+@@ -238,6 +237,8 @@
+                 Gravity.CENTER);
+         root.addView(panel, p);
+         setContentView(root);
++        // Android TV may otherwise leave focus on the full-screen root container.
++        root.post(() -> grant.requestFocus());
+     }
+
+     private void showRecents() {
+@@ -255,10 +256,18 @@
+ 
+         TextView remoteSetup = text(isKeyServiceEnabled() ? "Кнопка Prime Video: включена" : "Настроить кнопку Prime Video",
+                 12, isKeyServiceEnabled() ? 0xBFFFFFFF : 0xC7D3FF, true);
++        remoteSetup.setId(View.generateViewId());
+         remoteSetup.setFocusable(true);
+         remoteSetup.setClickable(true);
+         remoteSetup.setPadding(dp(12), dp(8), dp(12), dp(8));
+-        remoteSetup.setBackground(glassBackground(0x35FFFFFF, dp(16)));
++        GradientDrawable remoteBg = glassBackground(0x35FFFFFF, dp(16));
++        remoteSetup.setBackground(remoteBg);
++        remoteSetup.setOnFocusChangeListener((v, focused) -> {
++            remoteBg.setStroke(dp(focused ? 2 : 1), focused ? 0xF2FFFFFF : 0x45FFFFFF);
++            remoteBg.setColor(focused ? 0x66FFFFFF : 0x35FFFFFF);
++            v.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f)
++                    .setDuration(150).start();
++        });
+         FrameLayout.LayoutParams remoteLp = new FrameLayout.LayoutParams(
+                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+         remoteLp.leftMargin = dp(54);
+@@ -292,14 +301,21 @@
+             scroll.setPadding(side, dp(48), side, dp(48));
+             row.setPadding(0, dp(22), 0, dp(22));
+ 
++            View firstCard = null;
+             for (AppEntry entry : entries) {
+                 View card = buildCard(entry, cardW, cardH);
++                card.setNextFocusUpId(remoteSetup.getId());
++                if (firstCard == null) firstCard = card;
+                 LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                         cardW, ViewGroup.LayoutParams.WRAP_CONTENT);
+                 cp.setMarginEnd(-dp(18));
+                 row.addView(card, cp);
+             }
+-            row.addView(buildClearAllCard(cardW));
++            if (firstCard != null) remoteSetup.setNextFocusDownId(firstCard.getId());
++            View clearAllCard = buildClearAllCard(cardW);
++            clearAllCard.setId(View.generateViewId());
++            clearAllCard.setNextFocusUpId(remoteSetup.getId());
++            row.addView(clearAllCard);
+             scroll.addView(row, new HorizontalScrollView.LayoutParams(
+                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+ 
+@@ -309,9 +325,21 @@
+             root.addView(scroll, scrollLp);
+         }
+ 
+-        TextView hint = text("OK — открыть     •     удерживать OK или нажать ↑ — убрать карточку     •     Назад — закрыть",
++        TextView hint = text("OK — открыть     •     удерживать OK — убрать карточку     •     Назад / OK здесь — закрыть",
+                 12, 0xAFFFFFFF, false);
+-        hint.setGravity(Gravity.CENTER);
++        hint.setId(View.generateViewId());
++        hint.setFocusable(true);
++        hint.setClickable(true);
++        hint.setPadding(dp(16), dp(8), dp(16), dp(8));
++        GradientDrawable hintBg = glassBackground(0x22FFFFFF, dp(16));
++        hint.setBackground(hintBg);
++        hint.setOnFocusChangeListener((v, focused) -> {
++            hintBg.setStroke(dp(focused ? 2 : 1), focused ? 0xF2FFFFFF : 0x45FFFFFF);
++            hintBg.setColor(focused ? 0x55FFFFFF : 0x22FFFFFF);
++            v.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f)
++                    .setDuration(150).start();
++        });
++        hint.setOnClickListener(v -> finish());
+         FrameLayout.LayoutParams hintLp = new FrameLayout.LayoutParams(
+                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+@@ -320,13 +348,50 @@
+         hintLp.rightMargin = dp(24);
+         root.addView(hint, hintLp);
+ 
++        // Wire vertical D-pad navigation across the three TV UI rows.
++        hint.setNextFocusUpId(entries.isEmpty() ? remoteSetup.getId() : findLastCardId(root));
++        View horizontal = findHorizontalScroller(root);
++        if (horizontal instanceof HorizontalScrollView) {
++            ViewGroup rowView = (ViewGroup) ((HorizontalScrollView) horizontal).getChildAt(0);
++            for (int i = 0; i < rowView.getChildCount(); i++) {
++                View card = rowView.getChildAt(i);
++                card.setNextFocusDownId(hint.getId());
++            }
++        }
++
+         setContentView(root);
+         if (!entries.isEmpty()) {
+             root.post(() -> {
+                 View first = findFirstCard(root);
+                 if (first != null) first.requestFocus();
+             });
+-        }
++        } else {
++            root.post(() -> remoteSetup.requestFocus());
++        }
++    }
++
++    private View findHorizontalScroller(View view) {
++        if (view instanceof HorizontalScrollView) return view;
++        if (view instanceof ViewGroup) {
++            ViewGroup group = (ViewGroup) view;
++            for (int i = 0; i < group.getChildCount(); i++) {
++                View result = findHorizontalScroller(group.getChildAt(i));
++                if (result != null) return result;
++            }
++        }
++        return null;
++    }
++
++    private int findLastCardId(View view) {
++        View scroller = findHorizontalScroller(view);
++        if (scroller instanceof HorizontalScrollView) {
++            View child = ((HorizontalScrollView) scroller).getChildAt(0);
++            if (child instanceof ViewGroup) {
++                ViewGroup row = (ViewGroup) child;
++                return row.getChildCount() > 0 ? row.getChildAt(row.getChildCount() - 1).getId() : View.NO_ID;
++            }
++        }
++        return View.NO_ID;
+     }
+ 
+     private View findFirstCard(View view) {
+@@ -349,8 +414,9 @@
+ 
+     private FrameLayout baseRoot() {
+         FrameLayout frame = new FrameLayout(this);
+-        frame.setFocusable(true);
+-        frame.setFocusableInTouchMode(true);
++        // The full-screen root must not steal initial D-pad focus from its controls.
++        frame.setFocusable(false);
++        frame.setFocusableInTouchMode(false);
+         frame.setClipChildren(false);
+         frame.setClipToPadding(false);
+         frame.setBackgroundColor(0x1A0B1020);
+@@ -380,6 +446,7 @@
+ 
+     private View buildCard(AppEntry entry, int cardW, int cardH) {
+         LinearLayout card = new LinearLayout(this);
++        card.setId(View.generateViewId());
+         card.setOrientation(LinearLayout.VERTICAL);
+         card.setGravity(Gravity.CENTER_HORIZONTAL);
+         card.setFocusable(true);
+@@ -439,13 +506,7 @@
+             removeEntry(entry, card);
+             return true;
+         });
+-        card.setOnKeyListener((v, keyCode, event) -> {
+-            if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+-                removeEntry(entry, card);
+-                return true;
+-            }
+-            return false;
+-        });
++        // Do not bind DPAD_UP to deletion: on Android TV it is a navigation key.
+         return card;
+     }
+ 
+--- a/RecentAppsGlass/scripts/check_project.py
++++ b/RecentAppsGlass/scripts/check_project.py
+@@ -69,6 +69,16 @@
+ if "KeyEvent.KEYCODE_BUTTON_7" not in key_src:
+     errors.append("Prime Video trigger KEYCODE_BUTTON_7 was not found")
+ 
++activity_src = activity.read_text(encoding="utf-8") if activity.exists() else ""
++if "root.post(() -> grant.requestFocus())" not in activity_src:
++    errors.append("Permission screen must request initial focus on its first action")
++if "frame.setFocusable(false)" not in activity_src:
++    errors.append("Root container must not steal D-pad focus")
++if "KEYCODE_DPAD_UP" in activity_src and "removeEntry(entry, card)" in activity_src and "setOnKeyListener" in activity_src:
++    errors.append("DPAD_UP must not delete an app card")
++if "card.setNextFocusUpId(remoteSetup.getId())" not in activity_src:
++    errors.append("Cards must provide an explicit DPAD_UP focus target")
++
+ if errors:
+     print("STATIC CHECK FAILED")
+     for error in errors: print(" -", error)
+@@ -80,4 +90,7 @@
+ print(" - Prime Video trigger KEYCODE_BUTTON_7 present")
++print(" - Permission screen sets initial focus")
++print(" - Root container does not steal D-pad focus")
++print(" - DPAD_UP is non-destructive and focus links are explicit")
+ print("Note: Android compilation requires a local Android SDK and is not covered by these checks.")
+--- a/RecentAppsGlass/README.md
++++ b/RecentAppsGlass/README.md
+@@ -7,8 +7,8 @@
+ - Горизонтальная карусель недавних приложений: до 12 карточек.
+ - Баннер приложения, если он опубликован в APK; иначе — иконка на цветном градиенте.
+ - Полупрозрачное окно поверх предыдущего приложения. На Android 12+ запрашивается системный blur-behind; на Android 9–11 остаётся затемнение.
+-- Управление пультом: OK — открыть; долгое OK или кнопка ↑ — убрать карточку; ←/→ — перемещение; Back — закрыть переключатель.
+-- «Очистить список» — убрать все карточки одним действием.
++- Управление пультом: OK — открыть; долгое OK — убрать карточку; ←/→ — перемещение; ↑ — перейти к настройке кнопки; ↓ — перейти к нижнему действию; Back — закрыть переключатель.
++- «Очистить список» — убрать все карточки одним действием. Клавиши ↑/↓ перемещают фокус по вертикальным элементам, не удаляя приложения.
+ - RAM-плашка и анимация увеличения карточки при фокусе.
+ - Опциональная служба специальных возможностей ловит **KEYCODE_BUTTON_7 (174)** — на твоём пульте этот код определился при нажатии Prime Video.
+ 
+@@ -19,7 +19,7 @@
+ ## Установка и настройка на телевизоре
+ 
+ 1. Собрать APK и установить `build/RecentAppsGlass.apk`.
+-2. Первый запуск: открыть «Открыть настройки доступа» и разрешить **доступ к истории использования** для приложения.
++2. Первый запуск: фокус должен стоять на «Открыть настройки доступа»; нажать OK и разрешить **доступ к истории использования** для приложения. Между двумя кнопками настройки можно перемещаться ↑/↓.
+ 3. В приложении нажать «Настроить кнопку Prime Video» и включить службу «Недавние приложения — кнопка Prime Video» в настройках специальных возможностей Android TV.
+ 4. Нажать Prime Video. Служба перехватывает `KEYCODE_BUTTON_7` и открывает полупрозрачный переключатель. Повторное нажатие закрывает его.
+
