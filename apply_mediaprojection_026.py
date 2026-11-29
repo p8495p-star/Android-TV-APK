@@ -343,9 +343,208 @@ main = main.replace(
     'getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30)')
 
 # Update the settings summary introduced in 0.2.5.
+summary_pattern = r'(?m)^(\\s*\\+ "\\nСнимки экранов: " \\+ ).*
 main = main.replace(
-    'Build.VERSION.SDK_INT < 30 ? "нужен Android 11+"',
-    'Build.VERSION.SDK_INT < 21 ? "нужен Android 5.0+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30) ? "включены, хранятся только на ТВ" : "выключены") : (Build.VERSION.SDK_INT < 30 ? "нужна служба и разрешение на захват" : "нужна служба специальных возможностей"))')
+    'boolean supported = Build.VERSION.SDK_INT >= 30 && accessibility;',
+    'boolean supported = Build.VERSION.SDK_INT >= 21 && accessibility;')
+old_button = '''            snapshotButton.setText(Build.VERSION.SDK_INT < 30
+                    ? "Снимки экранов недоступны — нужен Android 11+"
+                    : "Снимки экранов: " + (enabled ? "включены" : "выключены"));'''
+new_button = '''            snapshotButton.setText(Build.VERSION.SDK_INT < 21
+                    ? "Снимки недоступны — нужен Android 5.0+"
+                    : "Снимки экранов: " + (enabled ? "выключить" : "включить")
+                            + (Build.VERSION.SDK_INT < 30 ? " (Android 10)" : ""));'''
+if old_button not in main:
+    raise SystemExit("Could not locate Android 11-only settings button text")
+main = main.replace(old_button, new_button, 1)
+
+start = main.find("    private void toggleScreenshots() {")
+if start < 0:
+    raise SystemExit("Could not locate toggleScreenshots method")
+brace = main.find("{", start)
+depth = 0
+end = None
+for i in range(brace, len(main)):
+    if main[i] == "{":
+        depth += 1
+    elif main[i] == "}":
+        depth -= 1
+        if depth == 0:
+            end = i + 1
+            break
+if end is None:
+    raise SystemExit("Could not parse toggleScreenshots method")
+new_toggle = '''    private static final int REQUEST_MEDIA_PROJECTION = 526;
+
+    private void toggleScreenshots() {
+        if (Build.VERSION.SDK_INT < 21 || !isKeyServiceEnabled()) {
+            Toast.makeText(this, "Для снимков нужны Android 5.0+ и включённая служба специальных возможностей",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        boolean enabled = prefs.getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30);
+        if (enabled) {
+            prefs.edit().putBoolean("screenshots_enabled", false).apply();
+            stopService(new Intent(this, AppMediaProjectionService.class));
+            AppSnapshotStore.clearAll(this);
+            refreshSettingsUi();
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            prefs.edit().putBoolean("screenshots_enabled", true).apply();
+            refreshSettingsUi();
+            Toast.makeText(this, "Снимки экранов включены", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        MediaProjectionManager manager =
+                (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+        if (manager == null) {
+            Toast.makeText(this, "Служба захвата экрана недоступна на этом ТВ",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_MEDIA_PROJECTION);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_MEDIA_PROJECTION) return;
+
+        if (resultCode == RESULT_OK && data != null) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("screenshots_enabled", true).apply();
+            Intent capture = new Intent(this, AppMediaProjectionService.class)
+                    .putExtra(AppMediaProjectionService.EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(AppMediaProjectionService.EXTRA_RESULT_DATA, data);
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(capture);
+            } else {
+                startService(capture);
+            }
+            Toast.makeText(this, "Захват экрана включён", Toast.LENGTH_SHORT).show();
+        } else {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("screenshots_enabled", false).apply();
+            Toast.makeText(this, "Разрешение на захват экрана не предоставлено",
+                    Toast.LENGTH_LONG).show();
+        }
+        refreshSettingsUi();
+    }'''
+main = main[:start] + new_toggle + main[end:]
+activity.write_text(main, encoding="utf-8")
+
+# Bump app version and CI invariant.
+sh = build_sh.read_text(encoding="utf-8")
+if 'VERSION_CODE:-205' not in sh or 'VERSION_NAME:-0.2.5' not in sh:
+    raise SystemExit("Unexpected build.sh version before 0.2.6 bump")
+sh = sh.replace('VERSION_CODE:-205', 'VERSION_CODE:-206', 1)
+sh = sh.replace('VERSION_NAME:-0.2.5', 'VERSION_NAME:-0.2.6', 1)
+build_sh.write_text(sh, encoding="utf-8")
+
+ps = build_ps1.read_text(encoding="utf-8")
+if 'else { "205" }' not in ps or 'else { "0.2.5" }' not in ps:
+    raise SystemExit("Unexpected build.ps1 version before 0.2.6 bump")
+ps = ps.replace('else { "205" }', 'else { "206" }', 1)
+ps = ps.replace('else { "0.2.5" }', 'else { "0.2.6" }', 1)
+build_ps1.write_text(ps, encoding="utf-8")
+
+c = checker.read_text(encoding="utf-8")
+old_check = '''if "VERSION_NAME:-0.2.5" not in (root / "build.sh").read_text(encoding="utf-8"):
+    errors.append("Default app version must be 0.2.5")'''
+new_check = '''if "VERSION_NAME:-0.2.6" not in (root / "build.sh").read_text(encoding="utf-8"):
+    errors.append("Default app version must be 0.2.6")'''
+if old_check not in c:
+    raise SystemExit("Could not locate 0.2.5 version invariant")
+c = c.replace(old_check, new_check, 1)
+checker.write_text(c, encoding="utf-8")
+
+r = readme.read_text(encoding="utf-8")
+r = r.replace("# Recent Apps Glass 0.2.5", "# Recent Apps Glass 0.2.6", 1)
+r = r.replace("## Что нового в 0.2.5", """## Что нового в 0.2.6
+
+- Добавлена поддержка снимков экрана на Android 5.0–10 через MediaProjection.
+- На Android 10 телевизор один раз запрашивает системное разрешение на захват экрана; во время работы отображается системное уведомление о захвате.
+- Снимки остаются локальными, уменьшаются до ширины 480 px и сохраняются для активного приложения.
+- Android 11+ продолжает использовать AccessibilityService.takeScreenshot() без MediaProjection.
+- DRM/защищённые окна могут блокировать захват.
+
+## Что нового в 0.2.5""", 1)
+readme.write_text(r, encoding="utf-8")
+
+(root / "CHANGES.md").write_text("""# Recent Apps Glass 0.2.6
+
+- Added Android 5.0–10 screenshots using MediaProjection.
+- Android 10 asks for the system screen-capture consent; a foreground-service notification remains visible while capture is active.
+- Captures are downscaled and saved locally in app-private storage, tagged with the foreground package from AccessibilityService.
+- Android 11+ retains the existing AccessibilityService.takeScreenshot() implementation.
+- Secure/DRM windows may reject capture.
+""", encoding="utf-8")
+
+(root / "BUILD_STATUS.md").write_text("""# Build status — Recent Apps Glass 0.2.6
+
+- Based on stable signed 0.2.5.
+- Adds Android 10 MediaProjection foreground capture with explicit user consent.
+- Android 11+ continues to use AccessibilityService screenshots.
+- Requires static checks, Android compilation, stable signing and apksigner verification.
+- Physical Android 10 TV verification remains pending.
+""", encoding="utf-8")
+
+# The 0.2.5 snapshot invariant script also checks the version; advance it for this build.
+snapshot_check = root / "scripts/check_snapshot_feature.py"
+if not snapshot_check.is_file():
+    raise SystemExit("Missing generated snapshot feature checker")
+sc = snapshot_check.read_text(encoding="utf-8")
+sc = sc.replace('VERSION_CODE:-205', 'VERSION_CODE:-206')
+sc = sc.replace('VERSION_NAME:-0.2.5', 'VERSION_NAME:-0.2.6')
+sc = sc.replace('else { "205" }', 'else { "206" }')
+sc = sc.replace('else { "0.2.5" }', 'else { "0.2.6" }')
+sc = sc.replace('Version code and name are 0.2.5', 'Version code and name are 0.2.6')
+snapshot_check.write_text(sc, encoding="utf-8")
+
+check_script = r'''#!/usr/bin/env python3
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+activity = (root / "src/ru/pro100tehnika/recentapps/MainActivity.java").read_text(encoding="utf-8")
+key_service = (root / "src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java").read_text(encoding="utf-8")
+capture_service = (root / "src/ru/pro100tehnika/recentapps/AppMediaProjectionService.java").read_text(encoding="utf-8")
+manifest_path = next(p for p in root.rglob("AndroidManifest.xml") if "build" not in p.parts)
+manifest = manifest_path.read_text(encoding="utf-8")
+build_sh = (root / "build.sh").read_text(encoding="utf-8")
+build_ps1 = (root / "build.ps1").read_text(encoding="utf-8")
+
+checks = {
+    "MediaProjection service declared": 'android:name=".AppMediaProjectionService"' in manifest,
+    "Foreground service permission declared": "android.permission.FOREGROUND_SERVICE" in manifest,
+    "MediaProjection foreground service type declared": 'android:foregroundServiceType="mediaProjection"' in manifest,
+    "Android 10 consent intent requested": "createScreenCaptureIntent()" in activity,
+    "Consent result passed to capture service": "EXTRA_RESULT_DATA" in activity and "REQUEST_MEDIA_PROJECTION" in activity,
+    "Android 11+ keeps Accessibility screenshot path": "takeScreenshot(Display.DEFAULT_DISPLAY" in key_service,
+    "Foreground package shared with capture service": 'putString("active_package", packageName)' in key_service,
+    "MediaProjection virtual display mirrors screen": "VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR" in capture_service,
+    "Capture loop throttled": "CAPTURE_INTERVAL_MS = 2500L" in capture_service,
+    "Capture saved only to local snapshot store": "AppSnapshotStore.save(getApplicationContext()" in capture_service,
+    "Foreground notification is ongoing": ".setOngoing(true)" in capture_service,
+    "Version code and name are 0.2.6": 'VERSION_CODE:-206' in build_sh and 'VERSION_NAME:-0.2.6' in build_sh and 'else { "206" }' in build_ps1 and 'else { "0.2.6" }' in build_ps1,
+}
+for label, ok in checks.items():
+    print(("PASS" if ok else "FAIL") + " - " + label)
+if not all(checks.values()):
+    raise SystemExit("MediaProjection feature validation failed")
+print("PASS - Recent Apps Glass 0.2.6 MediaProjection feature invariants")
+'''
+(root / "scripts/check_mediaprojection_feature.py").write_text(check_script, encoding="utf-8")
+
+print("Applied Android 10 MediaProjection support for Recent Apps Glass 0.2.6")
+
+summary_replacement = r'''(Build.VERSION.SDK_INT < 21 ? "нужен Android 5.0+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", Build.VERSION.SDK_INT >= 30) ? "включены, хранятся только на ТВ" : "выключены") : "нужна служба специальных возможностей"))'''
+main, summary_count = re.subn(summary_pattern, lambda match: match.group(1) + summary_replacement, main)
+if summary_count != 1:
+    raise SystemExit(f"Expected one screenshot settings summary line, found {summary_count}")
 
 main = main.replace(
     'boolean supported = Build.VERSION.SDK_INT >= 30 && accessibility;',
