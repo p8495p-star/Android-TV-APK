@@ -1,0 +1,29 @@
+name: Inspect card rendering for app snapshots
+on:
+  push:
+    branches:
+      - fix/recent-apps-installer-file-lock
+    paths:
+      - ".github/workflows/inspect-card-rendering.yml"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Print card and AppEntry source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat recent-apps-glass-v0.2.2-source.part-*.b64 | base64 --decode > /tmp/src.tar.xz
+          echo "b577298f241af04971939727529e73210b1c88cf6711467acca5e8d285b58b77  /tmp/src.tar.xz" | sha256sum --check -
+          mkdir -p /tmp/src
+          tar -xJf /tmp/src.tar.xz -C /tmp/src
+          F=/tmp/src/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java
+          grep -nE 'class AppEntry|buildCard|createArtwork|loadRecentApps|private void showRecents|onResume|onPause|onNewIntent' "$F"
+          sed -n '60,180p' "$F"
+          sed -n '470,760p' "$F"
+          sed -n '780,900p' "$F"
+          echo "=== checker relevant ==="
+          grep -nE -C 3 'recent|card|screenshot|usage|accessibility' /tmp/src/RecentAppsGlass-v0.2.1/scripts/check_project.py
