@@ -279,18 +279,30 @@ new_events = """    @Override
         activePackage = null;
         snapshotHandler.removeCallbacks(snapshotLoop);
     }
-
-    @Override
-    public void onDestroy() {
-        activePackage = null;
-        snapshotHandler.removeCallbacks(snapshotLoop);
-        snapshotWriter.shutdown();
-        super.onDestroy();
-    }
 """
 if old_events not in svc:
     raise SystemExit("Could not locate empty accessibility-event handler")
 svc = svc.replace(old_events, new_events, 1)
+
+old_destroy = """    @Override
+    public void onDestroy() {
+        getSharedPreferences("recent_apps_glass", MODE_PRIVATE).edit()
+                .putBoolean("key_service_connected", false).apply();
+        super.onDestroy();
+    }"""
+new_destroy = """    @Override
+    public void onDestroy() {
+        activePackage = null;
+        snapshotHandler.removeCallbacks(snapshotLoop);
+        snapshotWriter.shutdown();
+        getSharedPreferences("recent_apps_glass", MODE_PRIVATE).edit()
+                .putBoolean("key_service_connected", false).apply();
+        super.onDestroy();
+    }"""
+if old_destroy not in svc:
+    raise SystemExit("Could not locate the existing service onDestroy() method")
+svc = svc.replace(old_destroy, new_destroy, 1)
+
 service.write_text(svc, encoding="utf-8")
 
 # MainActivity: render last captured screen instead of the large logo/banner;
