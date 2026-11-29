@@ -6,6 +6,7 @@ on:
       - build/recent-apps-glass
     paths:
       - "recent-apps-glass-source.part-*.b64"
+      - "RecentAppsGlass-dpad-fix.patch"
       - ".github/workflows/build-recent-apps-glass.yml"
   workflow_dispatch:
 
@@ -43,13 +44,16 @@ jobs:
           tar -xJf recent-apps-glass-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
           test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/build.sh"
 
+      - name: Apply D-pad navigation fix
+        run: |
+          patch --dry-run -p1 -d "$RUNNER_TEMP/recent-apps" < RecentAppsGlass-dpad-fix.patch
+          patch -p1 -d "$RUNNER_TEMP/recent-apps" < RecentAppsGlass-dpad-fix.patch
+
       - name: Run static checks and normalize theme XML
         run: |
           cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
           python3 scripts/check_project.py
           bash -n build.sh
-          # MainActivity sets the dim amount through Window.setDimAmount().
-          # Remove the unsupported redundant theme attribute before AAPT2 linking.
           sed -i '/android:windowDimAmount/d' res/values/styles.xml
 
       - name: Build and sign APK
