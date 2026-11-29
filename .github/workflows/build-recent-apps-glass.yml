@@ -1,0 +1,65 @@
+name: Build Recent Apps Glass APK
+
+on:
+  push:
+    branches:
+      - build/recent-apps-glass
+    paths:
+      - "recent-apps-glass-source.part-*.b64"
+      - ".github/workflows/build-recent-apps-glass.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 34 toolchain
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Reassemble source archive
+        run: |
+          cat recent-apps-glass-source.part-*.b64 | base64 --decode > recent-apps-glass-source.tar.xz
+          xz --test recent-apps-glass-source.tar.xz
+          mkdir -p "$RUNNER_TEMP/recent-apps"
+          tar -xJf recent-apps-glass-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/build.sh"
+
+      - name: Run static checks
+        run: |
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
+          python3 scripts/check_project.py
+          bash -n build.sh
+
+      - name: Build and sign APK
+        run: |
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
+          chmod +x build.sh
+          ./build.sh
+          sha256sum build/RecentAppsGlass.apk > build/RecentAppsGlass.apk.sha256
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp build/RecentAppsGlass.apk build/RecentAppsGlass.apk.sha256 "$GITHUB_WORKSPACE/artifacts/"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecentAppsGlass-APK
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30
