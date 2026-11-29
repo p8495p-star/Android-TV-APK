@@ -9,7 +9,7 @@ service = root / "src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
 metadata = root / "res/xml/accessibility_service.xml"
 build_sh = root / "build.sh"
 build_ps1 = root / "build.ps1"
-readme = root / "README.md"
+readme = root / "README.md"\nchecker = root / "scripts/check_project.py"
 
 for p in (activity, service, metadata, build_sh, build_ps1, readme):
     if not p.is_file():
@@ -345,9 +345,9 @@ if action_marker not in main:
     raise SystemExit("Could not locate settings button insertion point")
 main = main.replace(action_marker, action_new, 1)
 
-summary_marker = """                    + "\\n" + keyFilterStatus
+summary_marker = r"""                    + "\\n" + keyFilterStatus
                     + "\\nЕсли захват не реагирует, временно отключи переназначение кнопок в другом remapper (например, TvAfrTools), затем назначь клавишу здесь.");"""
-summary_new = """                    + "\\n" + keyFilterStatus
+summary_new = r"""                    + "\\n" + keyFilterStatus
                     + "\\nСнимки экранов: " + (Build.VERSION.SDK_INT < 30 ? "нужен Android 11+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", true) ? "включены, хранятся только на ТВ" : "выключены") : "нужна служба специальных возможностей"))
                     + "\\nЕсли захват не реагирует, временно отключи переназначение кнопок в другом remapper (например, TvAfrTools), затем назначь клавишу здесь.");"""
 if summary_marker not in main:
@@ -404,6 +404,16 @@ if 'else { "204" }' not in ps or 'else { "0.2.4" }' not in ps:
 ps = ps.replace('else { "204" }', 'else { "205" }', 1)
 ps = ps.replace('else { "0.2.4" }', 'else { "0.2.5" }', 1)
 build_ps1.write_text(ps, encoding="utf-8")
+
+c = checker.read_text(encoding="utf-8")
+old_version_check = '''if "VERSION_NAME:-0.2.4" not in (root / "build.sh").read_text(encoding="utf-8"):
+    errors.append("Default app version must be 0.2.4")'''
+new_version_check = '''if "VERSION_NAME:-0.2.5" not in (root / "build.sh").read_text(encoding="utf-8"):
+    errors.append("Default app version must be 0.2.5")'''
+if old_version_check not in c:
+    raise SystemExit("Could not locate existing 0.2.4 project version invariant")
+c = c.replace(old_version_check, new_version_check, 1)
+checker.write_text(c, encoding="utf-8")
 
 r = readme.read_text(encoding="utf-8")
 r = r.replace("# Recent Apps Glass 0.2.4", "# Recent Apps Glass 0.2.5", 1)
