@@ -9,7 +9,8 @@ service = root / "src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
 metadata = root / "res/xml/accessibility_service.xml"
 build_sh = root / "build.sh"
 build_ps1 = root / "build.ps1"
-readme = root / "README.md"\nchecker = root / "scripts/check_project.py"
+readme = root / "README.md"
+checker = root / "scripts/check_project.py"
 
 for p in (activity, service, metadata, build_sh, build_ps1, readme):
     if not p.is_file():
