@@ -1,5 +1,10 @@
 name: Inspect updater implementation (temporary)
 on:
+  push:
+    branches:
+      - fix/recent-apps-installer-file-lock
+    paths:
+      - ".github/workflows/inspect-updater-temporary.yml"
   workflow_dispatch:
 permissions:
   contents: read
