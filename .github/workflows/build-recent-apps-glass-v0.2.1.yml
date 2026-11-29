@@ -58,9 +58,10 @@ jobs:
 
       - name: Fix Java final focus reference
         run: |
-          python3 - <<'PY'
+          python3 - "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java" <<'PY'
           from pathlib import Path
-          path = Path("$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java")
+          import sys
+          path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
           old = """        setContentView(root);\n        root.post(() -> {\n            if (firstAppCard != null) firstAppCard.requestFocus();"""
           new = """        setContentView(root);\n        final View initialFocusCard = firstAppCard;\n        root.post(() -> {\n            if (initialFocusCard != null) initialFocusCard.requestFocus();"""
