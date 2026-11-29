@@ -22,6 +22,9 @@ jobs:
           tar -xJf /tmp/src.tar.xz -C /tmp/src
           F=/tmp/src/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java
           grep -nE 'class AppEntry|buildCard|createArtwork|loadRecentApps|private void showRecents|onResume|onPause|onNewIntent' "$F"
+          sed -n '640,745p' "$F"
+          sed -n '100,140p' "$F"
+          sed -n '20,55p' "$F"
           sed -n '60,180p' "$F"
           sed -n '470,760p' "$F"
           sed -n '780,900p' "$F"
