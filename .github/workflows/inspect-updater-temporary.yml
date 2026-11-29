@@ -24,4 +24,4 @@ jobs:
           echo "=== files ==="
           find /tmp/src -type f | head -60
           echo "=== updater references ==="
-          grep -RniE -C 8 'Files still open|ACTION_VIEW|FileProvider|installPackage|PackageInstaller|apkFile|\.apk|startActivityForResult|Intent\.ACTION' /tmp/src --include='*.java' --include='*.xml' --include='*.kt' || true
+          grep -RniE -C 20 'Files still open|ACTION_VIEW|FileProvider|installPackage|PackageInstaller|apkFile|\.apk|startActivityForResult|Intent\.ACTION' /tmp/src --include='*.java' --include='*.xml' --include='*.kt' || true
