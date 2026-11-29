@@ -43,11 +43,14 @@ jobs:
           tar -xJf recent-apps-glass-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
           test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/build.sh"
 
-      - name: Run static checks
+      - name: Run static checks and normalize theme XML
         run: |
           cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
           python3 scripts/check_project.py
           bash -n build.sh
+          # MainActivity sets the dim amount through Window.setDimAmount().
+          # Remove the unsupported redundant theme attribute before AAPT2 linking.
+          sed -i '/android:windowDimAmount/d' res/values/styles.xml
 
       - name: Build and sign APK
         run: |
