@@ -55,6 +55,21 @@ jobs:
           python3 scripts/check_project.py
           bash -n build.sh
 
+
+      - name: Fix Java final focus reference
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java")
+          source = path.read_text(encoding="utf-8")
+          old = """        setContentView(root);\n        root.post(() -> {\n            if (firstAppCard != null) firstAppCard.requestFocus();"""
+          new = """        setContentView(root);\n        final View initialFocusCard = firstAppCard;\n        root.post(() -> {\n            if (initialFocusCard != null) initialFocusCard.requestFocus();"""
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one first-card focus lambda")
+          path.write_text(source.replace(old, new), encoding="utf-8")
+          print("Fixed final focus reference")
+          PY
+
       - name: Restore stable signing key
         id: signing
         if: ${{ env.HAS_SIGNING_BUNDLE != '' }}
