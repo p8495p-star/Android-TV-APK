@@ -20,6 +20,7 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       VERSION_CODE: "201"
       VERSION_NAME: "0.2.1"
+      HAS_SIGNING_BUNDLE: ${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 }}
 
     steps:
       - name: Checkout
@@ -56,7 +57,7 @@ jobs:
 
       - name: Restore stable signing key
         id: signing
-        if: ${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 != '' }}
+        if: ${{ env.HAS_SIGNING_BUNDLE != '' }}
         env:
           SIGNING_BUNDLE_B64: ${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 }}
         run: |
