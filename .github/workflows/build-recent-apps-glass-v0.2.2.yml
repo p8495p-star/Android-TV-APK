@@ -5,8 +5,7 @@ on:
     branches:
       - fix/recent-apps-glass-0.2.2
     paths:
-      - "recent-apps-glass-v0.2.1-source.part-*.b64"
-      - "apply_recent_usage_fix.py"
+      - "recent-apps-glass-v0.2.2-source.part-*.b64"
       - ".github/workflows/build-recent-apps-glass-v0.2.2.yml"
   workflow_dispatch:
 
@@ -40,24 +39,25 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Reassemble verified 0.2.1 base source
+      - name: Reassemble full Recent Apps Glass 0.2.2 source
         run: |
-          cat recent-apps-glass-v0.2.1-source.part-*.b64 | base64 --decode > recent-apps-glass-v0.2.1-source.tar.xz
-          xz --test recent-apps-glass-v0.2.1-source.tar.xz
-          mkdir -p "$RUNNER_TEMP/recent-apps"
-          tar -xJf recent-apps-glass-v0.2.1-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/build.sh"
+          cat recent-apps-glass-v0.2.2-source.part-*.b64 | base64 --decode > recent-apps-glass-v0.2.2-source.tar.xz
+          echo "b577298f241af04971939727529e73210b1c88cf6711467acca5e8d285b58b77  recent-apps-glass-v0.2.2-source.tar.xz" | sha256sum --check -
+          xz --test recent-apps-glass-v0.2.2-source.tar.xz
+          mkdir -p "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2"
+          tar -xJf recent-apps-glass-v0.2.2-source.tar.xz -C "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2" --strip-components=1
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2/build.sh"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2/src/ru/pro100tehnika/recentapps/MainActivity.java"
 
-      - name: Apply recent-app discovery fix and version 0.2.2
+      - name: Run project validation
         run: |
-          python3 apply_recent_usage_fix.py "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1"
-          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2"
           python3 scripts/check_project.py
           bash -n build.sh
 
       - name: Fix Java final focus reference
         run: |
-          python3 - "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/MainActivity.java" <<'PY'
+          python3 - "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2/src/ru/pro100tehnika/recentapps/MainActivity.java" <<'PY'
           from pathlib import Path
           import sys
           path = Path(sys.argv[1])
@@ -101,7 +101,7 @@ jobs:
 
       - name: Build, sign and verify APK
         run: |
-          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1"
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.2"
           chmod +x build.sh
           ./build.sh
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/RecentAppsGlass.apk
@@ -125,7 +125,7 @@ jobs:
           target_commitish: fix/recent-apps-glass-0.2.2
           name: Recent Apps Glass 0.2.2
           body: |
-            Recent Apps Glass 0.2.2 for Android TV.
+            Recent Apps Glass 0.2.2 for Android TV. UsageStats-based recent-app discovery fix.
 
             - Fixed missing recent apps on Android TV using UsageStats last-used/last-visible timestamps.
             - Limited the list to apps used/visible in the last 24 hours.
