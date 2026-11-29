@@ -346,14 +346,11 @@ if action_marker not in main:
     raise SystemExit("Could not locate settings button insertion point")
 main = main.replace(action_marker, action_new, 1)
 
-summary_marker = r"""                    + "\\n" + keyFilterStatus
-                    + "\\nЕсли захват не реагирует, временно отключи переназначение кнопок в другом remapper (например, TvAfrTools), затем назначь клавишу здесь.");"""
-summary_new = r"""                    + "\\n" + keyFilterStatus
-                    + "\\nСнимки экранов: " + (Build.VERSION.SDK_INT < 30 ? "нужен Android 11+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", true) ? "включены, хранятся только на ТВ" : "выключены") : "нужна служба специальных возможностей"))
-                    + "\\nЕсли захват не реагирует, временно отключи переназначение кнопок в другом remapper (например, TvAfrTools), затем назначь клавишу здесь.");"""
-if summary_marker not in main:
-    raise SystemExit("Could not locate settings summary insertion point")
-main = main.replace(summary_marker, summary_new, 1)
+summary_needle = r'                    + "\n" + keyFilterStatus'
+summary_insert = r'                    + "\nСнимки экранов: " + (Build.VERSION.SDK_INT < 30 ? "нужен Android 11+" : (accessibility ? (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("screenshots_enabled", true) ? "включены, хранятся только на ТВ" : "выключены") : "нужна служба специальных возможностей"))'
+if summary_needle not in main:
+    raise SystemExit("Could not locate settings key-conflict summary line")
+main = main.replace(summary_needle, summary_needle + "\n" + summary_insert, 1)
 
 refresh_marker = """        if (captureButton != null) {
             captureButton.setText(capturePending ? "Нажмите любую кнопку на пульте…" : "Назначить кнопку пульта  •  " + keyName);
