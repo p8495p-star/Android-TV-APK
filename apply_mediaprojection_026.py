@@ -496,6 +496,18 @@ readme.write_text(r, encoding="utf-8")
 - Physical Android 10 TV verification remains pending.
 """, encoding="utf-8")
 
+# The 0.2.5 snapshot invariant script also checks the version; advance it for this build.
+snapshot_check = root / "scripts/check_snapshot_feature.py"
+if not snapshot_check.is_file():
+    raise SystemExit("Missing generated snapshot feature checker")
+sc = snapshot_check.read_text(encoding="utf-8")
+sc = sc.replace('VERSION_CODE:-205', 'VERSION_CODE:-206')
+sc = sc.replace('VERSION_NAME:-0.2.5', 'VERSION_NAME:-0.2.6')
+sc = sc.replace('else { "205" }', 'else { "206" }')
+sc = sc.replace('else { "0.2.5" }', 'else { "0.2.6" }')
+sc = sc.replace('Version code and name are 0.2.5', 'Version code and name are 0.2.6')
+snapshot_check.write_text(sc, encoding="utf-8")
+
 check_script = r'''#!/usr/bin/env python3
 from pathlib import Path
 
