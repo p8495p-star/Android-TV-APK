@@ -106,7 +106,8 @@ jobs:
           SIGNING_BUNDLE_B64: \${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 }}
         run: |
           set -euo pipefail
-          printf '%s' "$SIGNING_BUNDLE_B64" | base64 --decode > "$RUNNER_TEMP/recent-apps-signing.zip"
+          printf '%s' "$SIGNING_BUNDLE_B64" | base64 --ignore-garbage --decode > "$RUNNER_TEMP/recent-apps-signing.zip"
+          unzip -tq "$RUNNER_TEMP/recent-apps-signing.zip"
           mkdir -p "$RUNNER_TEMP/recent-apps-signing"
           unzip -q "$RUNNER_TEMP/recent-apps-signing.zip" -d "$RUNNER_TEMP/recent-apps-signing"
           test -s "$RUNNER_TEMP/recent-apps-signing/release.keystore"
