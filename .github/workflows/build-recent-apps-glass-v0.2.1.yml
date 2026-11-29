@@ -45,8 +45,8 @@ jobs:
           xz --test recent-apps-glass-v0.2.1-source.tar.xz
           mkdir -p "$RUNNER_TEMP/recent-apps"
           tar -xJf recent-apps-glass-v0.2.1-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/build.sh"
-          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/build.sh"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass-v0.2.1/src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
 
       - name: Prepare version metadata
         run: |
