@@ -1,0 +1,122 @@
+name: Build and Release Recent Apps Glass 0.2.1
+
+on:
+  push:
+    branches:
+      - feature/recent-apps-glass-0.2.1
+    paths:
+      - "recent-apps-glass-v0.2.1-source.part-*.b64"
+      - ".github/workflows/build-recent-apps-glass-v0.2.1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      VERSION_CODE: "201"
+      VERSION_NAME: "0.2.1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 34
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | head -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Reassemble source archive
+        run: |
+          cat recent-apps-glass-v0.2.1-source.part-*.b64 | base64 --decode > recent-apps-glass-v0.2.1-source.tar.xz
+          xz --test recent-apps-glass-v0.2.1-source.tar.xz
+          mkdir -p "$RUNNER_TEMP/recent-apps"
+          tar -xJf recent-apps-glass-v0.2.1-source.tar.xz -C "$RUNNER_TEMP/recent-apps"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/build.sh"
+          test -f "$RUNNER_TEMP/recent-apps/RecentAppsGlass/src/ru/pro100tehnika/recentapps/RecentAppsKeyService.java"
+
+      - name: Prepare version metadata
+        run: |
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
+          sed -i 's/0\.2\.0/0.2.1/g' BUILD_STATUS.md
+          python3 scripts/check_project.py
+          bash -n build.sh
+
+      - name: Restore stable signing key
+        id: signing
+        if: ${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 != '' }}
+        env:
+          SIGNING_BUNDLE_B64: ${{ secrets.RECENT_APPS_SIGNING_BUNDLE_B64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$SIGNING_BUNDLE_B64" | base64 --decode > "$RUNNER_TEMP/recent-apps-signing.zip"
+          mkdir -p "$RUNNER_TEMP/recent-apps-signing"
+          unzip -q "$RUNNER_TEMP/recent-apps-signing.zip" -d "$RUNNER_TEMP/recent-apps-signing"
+          test -s "$RUNNER_TEMP/recent-apps-signing/release.keystore"
+          test -s "$RUNNER_TEMP/recent-apps-signing/signing.properties"
+          set -a
+          . "$RUNNER_TEMP/recent-apps-signing/signing.properties"
+          set +a
+          test -n "${KEY_ALIAS:-}"
+          test -n "${STORE_PASSWORD:-}"
+          test -n "${KEY_PASSWORD:-}"
+          echo "::add-mask::$STORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          {
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/recent-apps-signing/release.keystore"
+            echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
+            echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build, sign and verify APK
+        run: |
+          cd "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
+          chmod +x build.sh
+          ./build.sh
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose build/RecentAppsGlass.apk
+          sha256sum build/RecentAppsGlass.apk | awk '{print $1 "  RecentAppsGlass.apk"}' > build/RecentAppsGlass.apk.sha256
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          cp build/RecentAppsGlass.apk build/RecentAppsGlass.apk.sha256 "$GITHUB_WORKSPACE/artifacts/"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecentAppsGlass-0.2.1-APK
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish stable GitHub Release
+        if: ${{ steps.signing.outcome == 'success' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.1
+          target_commitish: feature/recent-apps-glass-0.2.1
+          name: Recent Apps Glass 0.2.1
+          body: |
+            Recent Apps Glass 0.2.1 for Android TV.
+
+            - Configurable remote-control button capture.
+            - Diagnostics for competing accessibility key filters.
+            - Running-process filtered recent-app cards.
+            - D-pad Up/Down closes the selected app card.
+            - GitHub in-app updater with SHA-256 verification.
+          draft: false
+          prerelease: false
+          files: |
+            artifacts/RecentAppsGlass.apk
+            artifacts/RecentAppsGlass.apk.sha256
