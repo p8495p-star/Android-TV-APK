@@ -6,7 +6,7 @@ on:
       - build/recent-apps-glass
     paths:
       - "recent-apps-glass-source.part-*.b64"
-      - "RecentAppsGlass-dpad-fix.patch"
+      - "apply_dpad_fix.py"
       - ".github/workflows/build-recent-apps-glass.yml"
   workflow_dispatch:
 
@@ -46,8 +46,7 @@ jobs:
 
       - name: Apply D-pad navigation fix
         run: |
-          patch --dry-run -p1 -d "$RUNNER_TEMP/recent-apps" < RecentAppsGlass-dpad-fix.patch
-          patch -p1 -d "$RUNNER_TEMP/recent-apps" < RecentAppsGlass-dpad-fix.patch
+          python3 apply_dpad_fix.py "$RUNNER_TEMP/recent-apps/RecentAppsGlass"
 
       - name: Run static checks and normalize theme XML
         run: |
