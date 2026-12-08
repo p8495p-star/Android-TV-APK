@@ -54,7 +54,7 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose upstream/build/tvos-home.apk
           mkdir -p tv-universal-search/build
           cp upstream/build/tvos-home.apk tv-universal-search/build/tvOS-Universal-Search.apk
-          sha256sum tv-universal-search/build/tvOS-Universal-Search.apk > tv-universal-search/build/SHA256SUMS.txt
+          (cd tv-universal-search/build && sha256sum tvOS-Universal-Search.apk > SHA256SUMS.txt)
           {
             echo "Upstream: techgenius1/tvOS-Launcher"
             echo "Upstream commit: 14973fcb38f709ff99b7925e1c7df5f33fb8ce27"
