@@ -1,0 +1,74 @@
+name: Build TV Universal Search APK
+
+on:
+  push:
+    branches:
+      - feature/tv-universal-search
+    paths:
+      - "tv-universal-search/**"
+      - ".github/workflows/build-tv-universal-search.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout build configuration
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Checkout pinned upstream tvOS Launcher
+        uses: actions/checkout@v4
+        with:
+          repository: techgenius1/tvOS-Launcher
+          ref: 14973fcb38f709ff99b7925e1c7df5f33fb8ce27
+          path: upstream
+
+      - name: Apply Russian media-app discovery patch
+        run: python3 tv-universal-search/scripts/patch.py upstream
+
+      - name: Build and verify APK
+        env:
+          VERSION_CODE: "23001"
+          VERSION_NAME: "2.3.0-search.1"
+        run: |
+          chmod +x upstream/build.sh
+          ./upstream/build.sh
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose upstream/build/tvos-home.apk
+          mkdir -p tv-universal-search/build
+          cp upstream/build/tvos-home.apk tv-universal-search/build/tvOS-Universal-Search.apk
+          sha256sum tv-universal-search/build/tvOS-Universal-Search.apk > tv-universal-search/build/SHA256SUMS.txt
+          {
+            echo "Upstream: techgenius1/tvOS-Launcher"
+            echo "Upstream commit: 14973fcb38f709ff99b7925e1c7df5f33fb8ce27"
+            echo "Version: $VERSION_NAME ($VERSION_CODE)"
+            echo "Build commit: $GITHUB_SHA"
+          } > tv-universal-search/build/BUILD-INFO.txt
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvOS-Universal-Search-${{ github.run_number }}
+          path: |
+            tv-universal-search/build/tvOS-Universal-Search.apk
+            tv-universal-search/build/SHA256SUMS.txt
+            tv-universal-search/build/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
