@@ -38,6 +38,7 @@ javac -encoding UTF-8 --release 11 \
   --output build/dex \
   $(find build/classes -name '*.class' -print)
 
+cp build/linked.apk build/unsigned.apk
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 
