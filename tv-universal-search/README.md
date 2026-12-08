@@ -1,33 +1,30 @@
-# TV Universal Search — Russian media sources
+# TV Поиск — отдельное приложение Android TV
 
-This build is a focused derivative of [tvOS-Launcher](https://github.com/techgenius1/tvOS-Launcher), pinned to upstream commit `14973fcb38f709ff99b7925e1c7df5f33fb8ce27` (Apache-2.0).
+Самостоятельное Android TV-приложение с собственной иконкой и экраном поиска. Это **не лаунчер**: приложение не заменяет домашний экран, не запрашивает HOME и не добавляет оверлей поверх других программ.
 
-## Build
+## Что делает
 
-The GitHub Actions workflow builds the APK from the pinned upstream source and applies the patch in `scripts/patch.py`. No VPS, self-hosted runner, external backend, or private API key is required.
+- Голосовой ввод на русском языке через системное распознавание речи Android.
+- Автоматически находит установленные приложения: Кинопоиск, Okko, Lift, Seena, FreeZona, VK Видео, YouTube и Lampa.
+- Опрашивает реальные Android TV SearchManager ContentProvider установленных приложений и выводит полученные карточки в общей ленте.
+- Для приложений без внешнего поискового API показывает отдельный переход в приложение с передаваемой строкой поиска (если оно принимает ACTION_SEARCH).
+- Работает непосредственно на ТВ. Нет VPS, сервера, аккаунта, API-ключа или фонового микрофона.
 
-The APK is published as a GitHub Actions artifact named `tvOS-Universal-Search-...`.
+## Ограничения интеграции
 
-## Using voice search over another app
+Android не позволяет стороннему приложению читать закрытую внутреннюю базу фильмов другого приложения. Чтобы показывать его фильмы в общей ленте, само приложение должно предоставить Android SearchManager ContentProvider или открытый API.
 
-The upstream launcher already includes a translucent full-screen search overlay which can be launched over another running app:
+- **Lampa** публикует Android Search Provider и принимает внешние поисковые запросы.
+- **Lift** (`io.lift.app`) в изученной версии 0.2.40 не имел Search Provider или ACTION_SEARCH. В приложении будет кнопка запуска Lift; отображение карточек Lift в общей ленте требует поддержки со стороны самого Lift.
+- Для Кинопоиска, Okko, Seena, FreeZona, VK Видео и YouTube поведение зависит от установленной версии: если она предоставляет системный поисковый провайдер, приложение покажет его реальные подсказки; если нет — покажет переход в приложение, без фиктивных результатов.
 
-1. Open the tvOS Launcher's Control Panel and choose **Search**, or assign **Search (Overlay)** to a remote button in Button Mapper.
-2. Focus the microphone button in the search bar and start voice dictation.
-3. Results and app shortcuts are shown in the overlay. Back closes it and returns to the previous app.
+## Сборка
 
-This is user-triggered microphone access, not an always-listening background microphone service.
+GitHub Actions собирает APK из исходников этого каталога с помощью Android SDK build-tools и JDK 17. Результат: `build/tv-search.apk`.
 
-## Source behavior and honest limitations
+Локальная сборка:
+```bash
+./build.sh
+```
 
-- **YouTube / SmartTube:** the upstream implementation can fetch real video cards using YouTube's public Innertube interface.
-- **Apps exposing Android SearchManager providers:** their in-app suggestions can be queried by the upstream search implementation.
-- **Kinopoisk and Okko:** their Android TV packages are included as known app shortcuts. JustWatch offers may also resolve to an installed service when the active country catalogue provides a matching offer.
-- **Lampa / Lift, Seena / FreeZona and VK Video:** the build discovers installed TV apps by their launcher display names and adds them to the quick-open source row. When one of these apps exposes `ACTION_SEARCH`, the query is passed to it; otherwise the app is opened and its own search must be used.
-- A shortcut is not the same as a unified catalogue result. This build does **not** claim that Kinopoisk, Okko, Lampa, Lift, Seena, FreeZona or VK Video expose public catalogue APIs. Their exact search capabilities depend on the installed app version.
-
-The app's JustWatch results remain limited to the active region and to providers actually returned by JustWatch for that region.
-
-## Signing
-
-The workflow creates a debug-signed APK because no private release-signing key is supplied to this repository. It installs on Android TV, but it may not update an existing copy signed by the original publisher or another key. In that case Android requires the previous package to be uninstalled first. User data in the old app may be removed by uninstalling; back it up before doing so.
+APK подписан отладочным ключом для тестовой установки. Его подпись отличается от подписей приложений из Google Play/RuStore.
