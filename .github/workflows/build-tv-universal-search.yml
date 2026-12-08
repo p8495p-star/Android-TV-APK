@@ -1,4 +1,4 @@
-name: Build TV Universal Search APK
+name: Build standalone TV Search APK
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout build configuration
+      - name: Checkout standalone app source
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -32,43 +32,44 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Checkout pinned upstream tvOS Launcher
-        uses: actions/checkout@v4
-        with:
-          repository: techgenius1/tvOS-Launcher
-          ref: 14973fcb38f709ff99b7925e1c7df5f33fb8ce27
-          path: upstream
-
-      - name: Apply Russian media-app discovery patch
-        run: python3 tv-universal-search/scripts/patch.py upstream
-
-      - name: Build and verify APK
+      - name: Build standalone Android TV app
         env:
-          VERSION_CODE: "23001"
-          VERSION_NAME: "2.3.0-search.1"
+          VERSION_CODE: "100"
+          VERSION_NAME: "0.1.0"
         run: |
-          chmod +x upstream/build.sh
-          ./upstream/build.sh
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose upstream/build/tvos-home.apk
-          mkdir -p tv-universal-search/build
-          cp upstream/build/tvos-home.apk tv-universal-search/build/tvOS-Universal-Search.apk
-          (cd tv-universal-search/build && sha256sum tvOS-Universal-Search.apk > SHA256SUMS.txt)
+          chmod +x tv-universal-search/build.sh
+          ./tv-universal-search/build.sh
+          mkdir -p tv-universal-search/artifacts
+          cp tv-universal-search/build/tv-search.apk tv-universal-search/artifacts/TV-Search.apk
+          (cd tv-universal-search/artifacts && sha256sum TV-Search.apk > SHA256SUMS.txt)
           {
-            echo "Upstream: techgenius1/tvOS-Launcher"
-            echo "Upstream commit: 14973fcb38f709ff99b7925e1c7df5f33fb8ce27"
+            echo "Application: TV Поиск"
+            echo "Package: ru.p8495.tvsearch"
             echo "Version: $VERSION_NAME ($VERSION_CODE)"
             echo "Build commit: $GITHUB_SHA"
-          } > tv-universal-search/build/BUILD-INFO.txt
+            echo "Type: standalone Android TV application; not a launcher"
+          } > tv-universal-search/artifacts/BUILD-INFO.txt
 
-      - name: Upload APK artifact
+      - name: Inspect APK package and launcher activity
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging tv-universal-search/artifacts/TV-Search.apk | tee tv-universal-search/artifacts/APK-BADGING.txt
+          grep -q "package: name='ru.p8495.tvsearch'" tv-universal-search/artifacts/APK-BADGING.txt
+          grep -q "launchable-activity: name='ru.p8495.tvsearch.MainActivity'" tv-universal-search/artifacts/APK-BADGING.txt
+          if grep -q "android.intent.category.HOME" tv-universal-search/AndroidManifest.xml; then
+            echo "Standalone app must not register as HOME/launcher" >&2
+            exit 1
+          fi
+
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: tvOS-Universal-Search-${{ github.run_number }}
+          name: TV-Search-${{ github.run_number }}
           path: |
-            tv-universal-search/build/tvOS-Universal-Search.apk
-            tv-universal-search/build/SHA256SUMS.txt
-            tv-universal-search/build/BUILD-INFO.txt
+            tv-universal-search/artifacts/TV-Search.apk
+            tv-universal-search/artifacts/SHA256SUMS.txt
+            tv-universal-search/artifacts/BUILD-INFO.txt
+            tv-universal-search/artifacts/APK-BADGING.txt
           if-no-files-found: error
           retention-days: 30
