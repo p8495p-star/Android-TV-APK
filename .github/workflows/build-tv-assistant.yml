@@ -142,4 +142,4 @@ jobs:
             TV-Assistant/TV-Assistant-1.3.308.apk.sha256
           git diff --cached --stat
           git commit -m "Add rebranded TV Assistant APK 1.3.308"
-          git push origin "HEAD:\${GITHUB_REF_NAME}"
+          git push origin "HEAD:$GITHUB_REF_NAME"
