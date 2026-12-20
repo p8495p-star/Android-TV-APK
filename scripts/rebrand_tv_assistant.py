@@ -21,25 +21,33 @@ TEXT_SUFFIXES = {
     ".h", ".m", ".mm", ".html", ".css", ".toml", ".ini"
 }
 
+def _replace_brand_tokens(segment: str) -> str:
+    segment = segment.replace("com.tvcleanzer.tvcleanzer", "com.p8495pstar.tvassistant")
+    segment = segment.replace("com.tvcleanzer.launcher", "com.p8495pstar.tvassistant.launcher")
+    segment = segment.replace("com.tvcleanzer.app", "com.p8495pstar.tvassistant")
+    segment = segment.replace("com.tvcleanzer", "com.p8495pstar.tvassistant")
+    segment = segment.replace("TVCleanzer", "TV Assistant")
+    segment = segment.replace("tvcleanzer", "tvassistant")
+    segment = segment.replace("TVCLEANZER", "TVASSISTANT")
+    return segment
+
 def replace_non_url_text(text: str) -> str:
-    pieces = URL_RE.split(text)
-    urls = URL_RE.findall(text)
-    for i in range(0, len(pieces), 2):
-        part = pieces[i]
-        part = part.replace("com.tvcleanzer.tvcleanzer", "com.p8495pstar.tvassistant")
-        part = part.replace("com.tvcleanzer.launcher", "com.p8495pstar.tvassistant.launcher")
-        part = part.replace("com.tvcleanzer.app", "com.p8495pstar.tvassistant")
-        part = part.replace("com.tvcleanzer", "com.p8495pstar.tvassistant")
-        part = part.replace("TVCleanzer", "TV Assistant")
-        part = part.replace("tvcleanzer", "tvassistant")
-        part = part.replace("TVCLEANZER", "TVASSISTANT")
-        pieces[i] = part
-    out = []
-    for i, part in enumerate(pieces):
-        out.append(part)
-        if i < len(urls):
-            out.append(urls[i])
-    return "".join(out)
+    # Transform every text segment, not only the prefix before the first URL.
+    # Preserve matched URLs byte-for-byte, including upstream links in credits/docs.
+    pieces = []
+    cursor = 0
+    for match in URL_RE.finditer(text):
+        pieces.append(_replace_brand_tokens(text[cursor:match.start()]))
+        pieces.append(match.group(0))
+        cursor = match.end()
+    pieces.append(_replace_brand_tokens(text[cursor:]))
+    return "".join(pieces)
+
+# Guard against regressions in URL-aware replacement.
+_probe = "TVCleanzer https://example.com/tvcleanzer TVCleanzer"
+_expected_probe = "TV Assistant https://example.com/tvcleanzer TV Assistant"
+if replace_non_url_text(_probe) != _expected_probe:
+    raise SystemExit("URL-preserving rebrand self-test failed.")
 
 def remove_empty_parents(path: Path, stop: Path) -> None:
     parent = path.parent
