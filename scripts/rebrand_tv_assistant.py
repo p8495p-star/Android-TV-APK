@@ -195,9 +195,21 @@ def main() -> None:
     gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
     if 'applicationId = "com.p8495pstar.tvassistant"' not in gradle:
         raise SystemExit("Android applicationId rebrand check failed.")
-    manifest = (ROOT / "launcher/AndroidManifest.xml").read_text(encoding="utf-8")
+    launcher_manifest_path = ROOT / "launcher/AndroidManifest.xml"
+    manifest = launcher_manifest_path.read_text(encoding="utf-8")
+    # Set the manifest package explicitly after the generic text pass. Keep this
+    # manifest-level ID in lockstep with the moved Java source package tree.
+    manifest, package_count = re.subn(
+        r'(?m)^(\\s*package\\s*=\\s*")[^"]+(")',
+        r'\\1com.p8495pstar.tvassistant.launcher\\2',
+        manifest,
+        count=1,
+    )
+    if package_count != 1:
+        raise SystemExit("Could not locate the TV launcher manifest package attribute.")
+    launcher_manifest_path.write_text(manifest, encoding="utf-8")
     if 'package="com.p8495pstar.tvassistant.launcher"' not in manifest:
-        raise SystemExit("TV launcher package rebrand check failed.")
+        raise SystemExit(f"TV launcher package rebrand check failed: {manifest[:300]}")
     app_manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
     if 'android:label="TV Assistant"' not in app_manifest:
         raise SystemExit("Phone app label rebrand check failed.")
