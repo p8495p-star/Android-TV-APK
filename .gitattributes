@@ -1,1 +1,2 @@
 input/app.apk filter=lfs diff=lfs merge=lfs -text
+TV-Assistant/*.apk filter=lfs diff=lfs merge=lfs -text
