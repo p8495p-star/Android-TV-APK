@@ -92,6 +92,26 @@ jobs:
       - name: Build rebranded Android APK
         working-directory: source
         run: |
+          # integration_test is a dev dependency used by tests. Flutter's generated
+          # Android registrant can otherwise carry its test-only plugin into release.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          path = Path("pubspec.yaml")
+          content = path.read_text(encoding="utf-8")
+          content, count = re.subn(
+              r"(?m)^  integration_test:\n    sdk: flutter\n",
+              "",
+              content,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Expected one dev_dependencies integration_test entry.")
+          path.write_text(content, encoding="utf-8")
+          PY
+          flutter pub get
+          # Regenerate this file from production dependencies only.
+          rm -f android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
           flutter build apk --release --no-pub
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
