@@ -1465,8 +1465,8 @@ def patch_monte_carlo_radio() -> None:
     # Remove the phone-side local music importer and replace it with a radio toggle.
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
-    dart_source = dart_source.replace("import 'package:file_picker/file_picker.dart';\\n", "")
-    dart_source = dart_source.replace("  String? _musicStep; // music upload progress\\n", "")
+    dart_source = dart_source.replace("import 'package:file_picker/file_picker.dart';\n", "")
+    dart_source = dart_source.replace("  String? _musicStep; // music upload progress\n", "")
     dart_source = dart_source.replace(
         "final busy = _saving || _photoStep != null || _musicStep != null;",
         "final busy = _saving || _photoStep != null;",
