@@ -162,6 +162,8 @@ def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
     replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.309+333", "App version bump")
+    app_log = ROOT / "lib/services/app_log.dart"
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.309';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -411,6 +413,9 @@ def patch_slideshow_photo_cap() -> None:
     files_check = files_activity.read_text(encoding="utf-8")
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
+    app_log_check = app_log.read_text(encoding="utf-8")
+    if "const appVersion = '1.3.309';" not in app_log_check:
+        raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
     if "Photos.MAX" in photos_check or "MAX = 30" in photos_check or "void trim(Context c)" in photos_check:
