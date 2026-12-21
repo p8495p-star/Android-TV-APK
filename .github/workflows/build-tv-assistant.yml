@@ -151,12 +151,13 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
             --ks "$KEYSTORE" --ks-key-alias androiddebugkey \
             --ks-pass pass:android --key-pass pass:android \
+            --min-sdk-version 23 \
             --v1-signing-enabled true --v2-signing-enabled true \
             --out "$SIGNED_APK" "$APK"
           mv "$SIGNED_APK" "$APK"
 
           VERIFY_LOG="$(mktemp)"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK" | tee "$VERIFY_LOG"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 23 --verbose "$APK" | tee "$VERIFY_LOG"
           grep -F 'Verified using v1 scheme (JAR signing): true' "$VERIFY_LOG"
           grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$VERIFY_LOG"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
