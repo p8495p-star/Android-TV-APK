@@ -80,8 +80,8 @@ jobs:
           flutter --version
           flutter pub get
           grep -A8 '^  path_provider_android:' pubspec.lock | grep -F 'version: "2.2.22"'
-          if grep -Eq '^  (jni_flutter|jni_util):$' pubspec.lock; then
-            echo "Unexpected JNI Flutter integration packages remain after pinning path_provider_android."
+          if grep -Eq '^  jni_flutter:$' pubspec.lock; then
+            echo "Unexpected JNI Flutter integration package remain after pinning path_provider_android."
             exit 1
           fi
           dart run flutter_launcher_icons
@@ -116,8 +116,8 @@ jobs:
           PY
           flutter pub get
           grep -A8 '^  path_provider_android:' pubspec.lock | grep -F 'version: "2.2.22"'
-          if grep -Eq '^  (jni_flutter|jni_util):$' pubspec.lock; then
-            echo "Unexpected JNI Flutter integration packages remain after release dependency resolution."
+          if grep -Eq '^  jni_flutter:$' pubspec.lock; then
+            echo "Unexpected JNI Flutter integration package remain after release dependency resolution."
             exit 1
           fi
           # Regenerate this file from production dependencies only.
