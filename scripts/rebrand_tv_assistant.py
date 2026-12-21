@@ -161,7 +161,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.320+344", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.321+345", "App version bump")
 
     # Two Android plugins in the upstream lockfile moved to Dart JNI:
     # path_provider_android 2.3.0 and shared_preferences_android 2.5.0.
@@ -179,7 +179,7 @@ def patch_slideshow_photo_cap() -> None:
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.320';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.321';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -430,7 +430,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.320';" not in app_log_check:
+    if "const appVersion = '1.3.321';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -440,7 +440,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.320+344" not in version_check:
+    if "version: 1.3.321+345" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -706,7 +706,7 @@ class TvAssistantApplication : Application() {
             try {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
-                    appendLine("Версия приложения: 1.3.320")
+                    appendLine("Версия приложения: 1.3.321")
                     appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                     appendLine("Поток: ${thread.name}")
@@ -830,7 +830,7 @@ class TvAssistantApplication : Application() {
                 .format(Date(lastExit.timestamp))
             var report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
-                appendLine("Версия приложения: 1.3.320")
+                appendLine("Версия приложения: 1.3.321")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
@@ -1302,6 +1302,229 @@ def patch_manual_connect_diagnostics() -> None:
     dart.write_text(source, encoding="utf-8")
     print("Manual connection now explains per-app ADB authorization, distinguishes socket/auth failures and links to Wireless debugging pairing.")
 
+
+def patch_monte_carlo_radio() -> None:
+    """Replace local slideshow tracks with the Monte Carlo live stream."""
+    launcher_src = ROOT / "launcher/src/com/p8495pstar/tvassistant/launcher"
+    photo_frame = launcher_src / "PhotoFrame.java"
+    source = photo_frame.read_text(encoding="utf-8")
+    start_marker = "    // ── Music (0.61+): the owner's tracks, shuffled, while the frame is on screen ──"
+    end_marker = "    private final Runnable next = new Runnable() {"
+    start = source.find(start_marker)
+    end = source.find(end_marker, start + 1)
+    if start < 0 or end < 0 or source.find(start_marker, start + 1) >= 0:
+        raise RuntimeError("PhotoFrame music section changed; refusing to patch.")
+    radio_code = """    // ── Radio Monte Carlo: live internet stream while the photo frame is visible ──
+    // AAC is the primary stream; MP3 is a compatibility fallback for older TV decoders.
+    private static final String[] RADIO_STREAMS = {
+            "https://montecarlo.hostingradio.ru/montecarlo96.aacp",
+            "https://montecarlo.hostingradio.ru/montecarlo128.mp3"
+    };
+    private android.media.MediaPlayer player;
+    private int radioStream;
+    private int radioStreamFailures;
+    private int radioRetryCount;
+    private long radioStartedAt;
+    private float level;
+
+    private final Runnable musicFade = new Runnable() {
+        @Override public void run() {
+            android.media.MediaPlayer current = player;
+            if (current == null) return;
+            level = Math.min(1f, level + 0.05f);
+            try { current.setVolume(level, level); } catch (Exception ignored) {}
+            if (level < 1f && player == current) handler.postDelayed(this, 100);
+        }
+    };
+
+    private final Runnable radioRetry = () -> {
+        if (started && prefs != null && prefs.frameMusic() && player == null) startRadio();
+    };
+
+    private void startMusic() {
+        if (!prefs.frameMusic()) return;
+        radioStream = 0;
+        radioStreamFailures = 0;
+        radioRetryCount = 0;
+        level = 0f;
+        startRadio();
+    }
+
+    /** Opens the live stream asynchronously; never blocks the slideshow UI thread. */
+    private void startRadio() {
+        if (!started || prefs == null || !prefs.frameMusic() || player != null) return;
+        final android.media.MediaPlayer m = new android.media.MediaPlayer();
+        player = m;
+        try {
+            m.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            m.setDataSource(RADIO_STREAMS[radioStream]);
+            m.setOnPreparedListener(mp -> {
+                if (player != mp || !started || !prefs.frameMusic()) {
+                    releaseRadio(mp);
+                    return;
+                }
+                radioStartedAt = android.os.SystemClock.elapsedRealtime();
+                level = 0f;
+                try {
+                    mp.setVolume(0f, 0f);
+                    mp.start();
+                    handler.removeCallbacks(musicFade);
+                    handler.post(musicFade);
+                    // Reset the backoff only after the station has played steadily for 30 seconds.
+                    handler.postDelayed(() -> {
+                        if (player == mp) {
+                            radioRetryCount = 0;
+                            radioStreamFailures = 0;
+                        }
+                    }, 30_000L);
+                } catch (Exception e) {
+                    radioFailed(mp, "start", e);
+                }
+            });
+            m.setOnCompletionListener(mp -> radioFailed(mp, "stream ended", null));
+            m.setOnErrorListener((mp, what, extra) -> {
+                radioFailed(mp, "decoder/network error " + what + "/" + extra, null);
+                return true;
+            });
+            m.prepareAsync();
+        } catch (Exception e) {
+            radioFailed(m, "prepare", e);
+        }
+    }
+
+    private void radioFailed(android.media.MediaPlayer mp, String reason, Exception error) {
+        if (player != mp) {
+            try { mp.release(); } catch (Exception ignored) {}
+            return;
+        }
+        long played = radioStartedAt == 0 ? 0
+                : android.os.SystemClock.elapsedRealtime() - radioStartedAt;
+        releaseRadio(mp);
+        handler.removeCallbacks(musicFade);
+        radioStartedAt = 0;
+        if (played >= 30_000L) {
+            radioRetryCount = 0;
+            radioStreamFailures = 0;
+        }
+        radioStreamFailures++;
+        if (radioStreamFailures >= 2) {
+            radioStream = (radioStream + 1) % RADIO_STREAMS.length;
+            radioStreamFailures = 0;
+        }
+        if (error != null) android.util.Log.w("TVAssistant", "Monte Carlo " + reason, error);
+        else android.util.Log.w("TVAssistant", "Monte Carlo " + reason);
+        scheduleRadioRetry();
+    }
+
+    private void scheduleRadioRetry() {
+        if (!started || prefs == null || !prefs.frameMusic()) return;
+        long delaySeconds = Math.min(60L, 3L << Math.min(radioRetryCount, 4));
+        radioRetryCount++;
+        handler.removeCallbacks(radioRetry);
+        handler.postDelayed(radioRetry, delaySeconds * 1000L);
+    }
+
+    private void releaseRadio(android.media.MediaPlayer mp) {
+        if (player == mp) player = null;
+        try { mp.reset(); } catch (Exception ignored) {}
+        try { mp.release(); } catch (Exception ignored) {}
+    }
+
+    private void stopMusic() {
+        handler.removeCallbacks(musicFade);
+        handler.removeCallbacks(radioRetry);
+        android.media.MediaPlayer m = player;
+        player = null;
+        radioStartedAt = 0;
+        if (m != null) {
+            try { if (m.isPlaying()) m.stop(); } catch (Exception ignored) {}
+            try { m.release(); } catch (Exception ignored) {}
+        }
+    }
+
+"""
+    source = source[:start] + radio_code + source[end:]
+    photo_frame.write_text(source, encoding="utf-8")
+
+    # The TV's own Settings page exposes the same radio on/off switch.
+    settings = launcher_src / "SettingsActivity.java"
+    old_settings = """        if (Music.count(this) > 0) {
+            addToggle(skin, T.t("Музыка в фоторамке"), prefs.frameMusic(), T.t("Играет"), T.t("Без музыки"),
+                    prefs::setFrameMusic);
+            addRow(skin, T.t("Убрать музыку"), "", () -> {
+                Music.clear(this);
+                Toast.makeText(this, T.t("Музыка убрана"), Toast.LENGTH_SHORT).show();
+            });
+        }"""
+    new_settings = """        addToggle(skin, T.t("Радио Monte Carlo"), prefs.frameMusic(), T.t("Включено"), T.t("Выключено"),
+                prefs::setFrameMusic);"""
+    replace_once(settings, old_settings, new_settings, "TV radio settings")
+
+    # Remove the phone-side local music importer and replace it with a radio toggle.
+    dart = ROOT / "lib/screens/launcher_edit_screen.dart"
+    dart_source = dart.read_text(encoding="utf-8")
+    dart_source = dart_source.replace("import 'package:file_picker/file_picker.dart';\\n", "")
+    dart_source = dart_source.replace("  String? _musicStep; // music upload progress\\n", "")
+    dart_source = dart_source.replace(
+        "final busy = _saving || _photoStep != null || _musicStep != null;",
+        "final busy = _saving || _photoStep != null;",
+    )
+    dart_source = dart_source.replace("..._musicBlock(st, busy)", "..._radioBlock(st, busy)")
+    old_start = "  /// Music in the photo frame (launcher 0.61+): the owner's tracks, shuffled, while the frame is on."
+    old_end = "  Future<void> _editPhotos(LauncherState st) async {"
+    start = dart_source.find(old_start)
+    end = dart_source.find(old_end, start + 1)
+    if start < 0 or end < 0 or dart_source.find(old_start, start + 1) >= 0:
+        raise RuntimeError("Phone local-music UI section changed; refusing to patch.")
+    new_radio_ui = """  /// Live Radio Monte Carlo in the photo frame.
+  List<Widget> _radioBlock(LauncherState st, bool busy) {
+    final enabled = st.settings['frameMusic'] != '0';
+    return [
+      Text(tr('Радио Monte Carlo'),
+          style: TextStyle(color: AppColors.fg, fontSize: 15, fontWeight: FontWeight.w600)),
+      const Gap(4),
+      Text(tr('Прямой эфир Radio Monte Carlo играет во время фоторамки. Для воспроизведения нужен интернет.'),
+          style: TextStyle(color: AppColors.fgMid, fontSize: 13, height: 1.4)),
+      const Gap(6),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: enabled,
+        activeThumbColor: AppColors.accent,
+        title: Text(tr('Воспроизводить радио вместе с фото'),
+            style: TextStyle(color: AppColors.fg, fontSize: 14)),
+        subtitle: Text(tr('При обрыве сети радио подключится повторно.'),
+            style: TextStyle(color: AppColors.fgMuted, fontSize: 12)),
+        onChanged: busy ? null : (v) => _run(tr('Сохранено'), () async {
+          await ref.read(adbServiceProvider).setFrameMusic(widget.tv, v);
+          await _load();
+        }),
+      ),
+    ];
+  }
+
+"""
+    dart_source = dart_source[:start] + new_radio_ui + dart_source[end:]
+    if "_musicBlock" in dart_source or "_addMusic" in dart_source or "_musicStep" in dart_source:
+        raise SystemExit("Local music upload UI remains after radio migration.")
+    dart.write_text(dart_source, encoding="utf-8")
+
+    # Guard the important behavior before packaging the launcher.
+    photo_check = photo_frame.read_text(encoding="utf-8")
+    manifest = (ROOT / "launcher/AndroidManifest.xml").read_text(encoding="utf-8")
+    if "Music.list(ctx)" in photo_check or "music" in photo_check.lower() and "RADIO_STREAMS" not in photo_check:
+        raise SystemExit("Photo frame still references local music playback.")
+    if "montecarlo.hostingradio.ru/montecarlo96.aacp" not in photo_check:
+        raise SystemExit("Monte Carlo AAC stream URL is missing.")
+    if "montecarlo.hostingradio.ru/montecarlo128.mp3" not in photo_check:
+        raise SystemExit("Monte Carlo MP3 fallback URL is missing.")
+    if 'android.permission.INTERNET' not in manifest:
+        raise SystemExit("TV launcher has no INTERNET permission for radio playback.")
+    if "_musicBlock" in dart.read_text(encoding="utf-8"):
+        raise SystemExit("Phone app still exposes local music controls.")
+    print("Photo frame now plays Monte Carlo live radio with asynchronous startup, stream fallback and reconnect backoff.")
+
 def main() -> None:
     if not (ROOT / "pubspec.yaml").is_file() or not (ROOT / "launcher" / "build.sh").is_file():
         raise SystemExit("Unexpected upstream source layout; refusing to rebrand.")
@@ -1355,6 +1578,7 @@ def main() -> None:
     patch_slideshow_photo_cap()
     patch_startup_error_dialog()
     patch_manual_connect_diagnostics()
+    patch_monte_carlo_radio()
 
     make_brand_assets()
 
