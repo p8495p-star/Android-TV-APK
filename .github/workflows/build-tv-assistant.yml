@@ -38,7 +38,8 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
           test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          LICENSE_ACCEPTS="$(printf "y\\n%.0s" {1..100})"
+          "$SDKMANAGER" --licenses <<< "$LICENSE_ACCEPTS"
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Flutter
