@@ -161,7 +161,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.314+338", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.315+339", "App version bump")
 
     # path_provider_android 2.3.0 replaced its stable MethodChannel implementation
     # with package:jni / jni_flutter. On this device the native trace reports
@@ -176,7 +176,7 @@ def patch_slideshow_photo_cap() -> None:
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.314';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.315';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -427,7 +427,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.314';" not in app_log_check:
+    if "const appVersion = '1.3.315';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -437,7 +437,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.314+338" not in version_check:
+    if "version: 1.3.315+339" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -681,9 +681,13 @@ class TvCleanzerApp'''
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
+import android.content.ContentValues
 import android.os.Build
+import android.os.Environment
 import android.os.Process
+import android.provider.MediaStore
 import android.util.Log
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -721,12 +725,53 @@ class TvAssistantApplication : Application() {
         }
     }
 
+    private fun saveReportToDownloads(report: String, fileName: String): String? {
+        // Android 10+ allows writing into the public Downloads collection without storage permission.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return try {
+                val dir = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                    ?.let { File(it, "TV Assistant") } ?: return null
+                if (!dir.exists() && !dir.mkdirs()) return null
+                File(dir, fileName).writeText(report, Charsets.UTF_8)
+                null
+            } catch (e: Exception) {
+                Log.e("TVAssistantCrash", "Cannot save private diagnostic file", e)
+                null
+            }
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TV Assistant")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        return try {
+            contentResolver.openOutputStream(uri)?.use { output ->
+                output.write(report.toByteArray(Charsets.UTF_8))
+            } ?: throw IllegalStateException("Cannot open Downloads output stream")
+            val published = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            contentResolver.update(uri, published, null, null)
+            uri.toString()
+        } catch (e: Exception) {
+            contentResolver.delete(uri, null, null)
+            Log.e("TVAssistantCrash", "Cannot save diagnostic file to Downloads", e)
+            null
+        }
+    }
+
     private fun recordPreviousProcessExit() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         try {
             val manager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return
             val lastExit = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
                 .maxByOrNull { it.timestamp } ?: return
+            val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            // Do not show or save the same historical crash on every later launch.
+            if (lastExit.timestamp <= prefs.getLong(LAST_EXIT_TIMESTAMP_KEY, 0L)) return
 
             val reason = when (lastExit.reason) {
                 ApplicationExitInfo.REASON_CRASH -> "Java/Kotlin crash"
@@ -747,7 +792,7 @@ class TvAssistantApplication : Application() {
 
             val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                 .format(Date(lastExit.timestamp))
-            val report = buildString {
+            var report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
                 appendLine("Версия приложения: 1.3.314")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
@@ -763,9 +808,18 @@ class TvAssistantApplication : Application() {
                     appendLine(trace)
                 }
             }.take(MAX_REPORT_LENGTH)
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .edit()
+            val fileName = "TV-Assistant-crash-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(lastExit.timestamp))}.txt"
+            val fileContent = report + "\n\nФайл: Downloads/TV Assistant/$fileName"
+            val fileUri = saveReportToDownloads(fileContent, fileName)
+            report += if (fileUri != null) {
+                "\n\nОтчёт сохранён: Downloads/TV Assistant/$fileName"
+            } else {
+                "\n\nНе удалось сохранить файл в Downloads; текст отчёта доступен для копирования."
+            }
+            prefs.edit()
+                .putLong(LAST_EXIT_TIMESTAMP_KEY, lastExit.timestamp)
                 .putString(REPORT_KEY, report)
+                .putString(REPORT_FILE_URI_KEY, fileUri)
                 .apply()
         } catch (e: Exception) {
             Log.e("TVAssistantCrash", "Cannot read ApplicationExitInfo", e)
@@ -775,6 +829,8 @@ class TvAssistantApplication : Application() {
     companion object {
         const val PREFS_NAME = "tv_assistant_crash_report"
         const val REPORT_KEY = "last_report"
+        const val REPORT_FILE_URI_KEY = "last_report_file_uri"
+        const val LAST_EXIT_TIMESTAMP_KEY = "last_exit_timestamp"
         const val MAX_REPORT_LENGTH = 18000
     }
 }
@@ -846,6 +902,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 
 class CrashGateActivity : Activity() {
@@ -867,7 +924,8 @@ class CrashGateActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("TV Assistant: причина предыдущего вылета")
             .setMessage(report)
-            .setPositiveButton("Скопировать и открыть") { _, _ ->
+            .setPositiveButton("Отправить файл") { _, _ -> shareReport(report, prefs) }
+            .setNeutralButton("Копировать текст") { _, _ ->
                 runCatching {
                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("TV Assistant crash report", report))
@@ -875,17 +933,36 @@ class CrashGateActivity : Activity() {
                 clearReport(prefs)
                 openMainApp()
             }
-            .setNeutralButton("Открыть приложение") { _, _ ->
+            .setNegativeButton("Открыть приложение") { _, _ ->
                 clearReport(prefs)
                 openMainApp()
             }
-            .setNegativeButton("Закрыть") { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
     }
 
+    private fun shareReport(report: String, prefs: android.content.SharedPreferences) {
+        val uri = prefs.getString(TvAssistantApplication.REPORT_FILE_URI_KEY, null)?.let(Uri::parse)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "TV Assistant — отчёт об ошибке")
+            putExtra(Intent.EXTRA_TEXT, report)
+            if (uri != null) {
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, "TV Assistant crash report", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        clearReport(prefs)
+        startActivity(Intent.createChooser(send, "Отправить отчёт об ошибке"))
+        finish()
+    }
+
     private fun clearReport(prefs: android.content.SharedPreferences) {
-        prefs.edit().remove(TvAssistantApplication.REPORT_KEY).apply()
+        prefs.edit()
+            .remove(TvAssistantApplication.REPORT_KEY)
+            .remove(TvAssistantApplication.REPORT_FILE_URI_KEY)
+            .apply()
     }
 
     private fun openMainApp() {
