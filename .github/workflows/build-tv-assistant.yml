@@ -80,7 +80,7 @@ jobs:
           flutter --version
           flutter pub get
           grep -A8 '^  path_provider_android:' pubspec.lock | grep -F 'version: "2.2.22"'
-          grep -A8 '^  shared_preferences_android:' pubspec.lock | grep -F 'version: "2.4.29"'
+          grep -A8 '^  shared_preferences_android:' pubspec.lock | grep -F 'version: "2.4.28"'
           if grep -Eq '^  (jni|jni_flutter|jni_util):$' pubspec.lock; then
             echo "Unexpected Dart JNI dependency remains after pinning Android plugins to pre-JNI versions."
             grep -n -E '^  (jni|jni_flutter|jni_util):$' pubspec.lock
@@ -117,7 +117,7 @@ jobs:
           PY
           flutter pub get
           grep -A8 '^  path_provider_android:' pubspec.lock | grep -F 'version: "2.2.22"'
-          grep -A8 '^  shared_preferences_android:' pubspec.lock | grep -F 'version: "2.4.29"'
+          grep -A8 '^  shared_preferences_android:' pubspec.lock | grep -F 'version: "2.4.28"'
           if grep -Eq '^  (jni|jni_flutter|jni_util):$' pubspec.lock; then
             echo "Unexpected Dart JNI dependency remains after pinning Android plugins to pre-JNI versions."
             grep -n -E '^  (jni|jni_flutter|jni_util):$' pubspec.lock
