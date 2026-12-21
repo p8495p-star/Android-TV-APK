@@ -161,7 +161,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.320+344", "version: 1.3.320+344", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.320+344", "App version bump")
 
     # Two Android plugins in the upstream lockfile moved to Dart JNI:
     # path_provider_android 2.3.0 and shared_preferences_android 2.5.0.
@@ -179,7 +179,7 @@ def patch_slideshow_photo_cap() -> None:
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.320';", "const appVersion = '1.3.320';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.320';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
