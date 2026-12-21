@@ -702,7 +702,7 @@ class TvAssistantApplication : Application() {
             try {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
-                    appendLine("Версия приложения: 1.3.314")
+                    appendLine("Версия приложения: 1.3.315")
                     appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                     appendLine("Поток: ${thread.name}")
@@ -794,7 +794,7 @@ class TvAssistantApplication : Application() {
                 .format(Date(lastExit.timestamp))
             var report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
-                appendLine("Версия приложения: 1.3.314")
+                appendLine("Версия приложения: 1.3.315")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
