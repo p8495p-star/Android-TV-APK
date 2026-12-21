@@ -161,22 +161,25 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.316+340", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.317+341", "App version bump")
 
-    # path_provider_android 2.3.0 replaced its stable MethodChannel implementation
-    # with package:jni / jni_flutter. On this device the native trace reports
-    # "JNI is not initialized" on a Flutter worker during startup. Pin the last
-    # pre-JNI implementation so the app does not load Dart JNI at all.
+    # Two Android plugins in the upstream lockfile moved to Dart JNI:
+    # path_provider_android 2.3.0 and shared_preferences_android 2.5.0.
+    # This Infinix Android 16 tombstone reports SIGSEGV with
+    # "JNI is not initialized" on a Flutter worker. Keep the equivalent
+    # pre-JNI implementations until the initialization regression is resolved.
     pubspec_source = pubspec.read_text(encoding="utf-8")
     if "dependency_overrides:" in pubspec_source:
         raise RuntimeError("Unexpected existing dependency_overrides; inspect before modifying.")
     pubspec.write_text(
         pubspec_source.rstrip()
-        + "\n\ndependency_overrides:\n  path_provider_android: 2.2.22\n",
+        + "\n\ndependency_overrides:\n"
+        + "  path_provider_android: 2.2.22\n"
+        + "  shared_preferences_android: 2.4.29\n",
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.316';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.317';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -427,7 +430,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.316';" not in app_log_check:
+    if "const appVersion = '1.3.317';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -437,7 +440,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.316+340" not in version_check:
+    if "version: 1.3.317+341" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -703,7 +706,7 @@ class TvAssistantApplication : Application() {
             try {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
-                    appendLine("Версия приложения: 1.3.316")
+                    appendLine("Версия приложения: 1.3.317")
                     appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                     appendLine("Поток: ${thread.name}")
@@ -827,7 +830,7 @@ class TvAssistantApplication : Application() {
                 .format(Date(lastExit.timestamp))
             var report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
-                appendLine("Версия приложения: 1.3.316")
+                appendLine("Версия приложения: 1.3.317")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
