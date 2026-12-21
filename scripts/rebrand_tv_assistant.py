@@ -271,6 +271,14 @@ def patch_slideshow_photo_cap() -> None:
 
 """
     replace_once(dart, old_method, new_method, "Phone photo picker")
+    replace_once(
+        dart,
+        """        Text(tr('До 30 фото. Они уменьшаются до 1920 пикселей и занимают немного места.'),
+            style: TextStyle(color: AppColors.fgMuted, fontSize: 12, height: 1.4))""",
+        """        Text(tr('Количество фото не ограничено. Они уменьшаются до 1920 пикселей и занимают немного места.'),
+            style: TextStyle(color: AppColors.fgMuted, fontSize: 12, height: 1.4))""",
+        "Phone slideshow limit label",
+    )
 
     # The TV-side storage used to discard older images once it reached 30.
     launcher_src = ROOT / "launcher/src/com/p8495pstar/tvassistant/launcher"
@@ -346,7 +354,8 @@ def patch_slideshow_photo_cap() -> None:
     keys = json.loads(key_file.read_text(encoding="utf-8"))
     if old_photo_help not in keys:
         raise RuntimeError("The slideshow photo-help key was not found in tools/l10n/keys.json.")
-    keys[keys.index(old_photo_help)] = new_photo_help
+    photo_help_index = keys.index(old_photo_help)
+    keys[photo_help_index] = new_photo_help
     key_file.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     array_translations = {
@@ -360,14 +369,11 @@ def patch_slideshow_photo_cap() -> None:
             values = json.loads(path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
             continue
-        if not isinstance(values, list):
+        if not isinstance(values, list) or photo_help_index >= len(values):
             continue
-        changed = False
-        for i, value in enumerate(values):
-            if value == old_photo_help:
-                values[i] = array_translations.get(path.name, new_photo_help)
-                changed = True
-        if changed:
+        replacement = array_translations.get(path.name, new_photo_help)
+        if values[photo_help_index] != replacement:
+            values[photo_help_index] = replacement
             path.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             translated_arrays += 1
     if translated_arrays == 0:
