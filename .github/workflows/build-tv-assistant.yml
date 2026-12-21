@@ -3,7 +3,7 @@ name: Build TV Assistant 1.3.323
 on:
   push:
     branches:
-      - feature/tv-assistant-1.3.323-radio
+      - main
     paths:
       - ".github/workflows/build-tv-assistant.yml"
       - "scripts/rebrand_tv_assistant.py"
