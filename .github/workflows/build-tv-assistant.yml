@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - ".github/workflows/build-tv-assistant.yml"
       - "scripts/rebrand_tv_assistant.py"
   workflow_dispatch:
 
