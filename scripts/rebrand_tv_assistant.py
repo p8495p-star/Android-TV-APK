@@ -784,6 +784,7 @@ class TvAssistantApplication : Application() {
         "import android.app.Activity\nimport android.app.AlertDialog\nimport android.content.ClipData\nimport android.content.ClipboardManager\n",
         1,
     )
+    activity.write_text(activity_source, encoding="utf-8")
     activity_block = r'''class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
