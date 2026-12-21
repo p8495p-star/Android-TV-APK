@@ -3,10 +3,12 @@ name: Build TV Assistant 1.3.323
 on:
   push:
     branches:
-      - main
+      - feature/tv-assistant-1.3.323-radio
     paths:
       - ".github/workflows/build-tv-assistant.yml"
       - "scripts/rebrand_tv_assistant.py"
+      - "scripts/patch_tv_assistant_radio.py"
+      - "radio/**"
   workflow_dispatch:
 
 permissions:
@@ -44,10 +46,11 @@ jobs:
 
       - name: Fetch pinned upstream source release
         env:
-          SOURCE_COMMIT: 5ccd3ab0ff9f321ad77dda0881eb2b0b29dc0d31
+          SOURCE_COMMIT: e8bc33d87c98217dc2bb8c54ef12f9182ede6696
         run: |
-          git clone --depth 1 --branch v1.3.308 --single-branch \
-            https://github.com/Meteoric-Potential-Unipessoal-Lda/tvcleanzer.git source
+          git clone --no-checkout https://github.com/Meteoric-Potential-Unipessoal-Lda/tvcleanzer.git source
+          git -C source fetch --depth 1 origin "$SOURCE_COMMIT"
+          git -C source checkout --detach "$SOURCE_COMMIT"
           ACTUAL="$(git -C source rev-parse HEAD)"
           test "$ACTUAL" = "$SOURCE_COMMIT"
           echo "Pinned upstream source: $ACTUAL"
@@ -56,6 +59,9 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check Pillow
           python3 scripts/rebrand_tv_assistant.py "$GITHUB_WORKSPACE/source"
+          python3 scripts/patch_tv_assistant_radio.py "$GITHUB_WORKSPACE/source"
+          grep -F 'version: 1.3.323+350' source/pubspec.yaml
+          test -s source/launcher/res/raw/radio_top_40.m3u
           bash -n source/launcher/build.sh
           grep -F 'applicationId = "com.p8495pstar.tvassistant"' source/android/app/build.gradle.kts
           grep -F 'package="com.p8495pstar.tvassistant.launcher"' source/launcher/AndroidManifest.xml
@@ -116,19 +122,19 @@ jobs:
         run: |
           mkdir -p TV-Assistant
           cp source/build/app/outputs/flutter-apk/app-release.apk \
-            TV-Assistant/TV-Assistant-1.3.308.apk
-          sha256sum TV-Assistant/TV-Assistant-1.3.308.apk \
-            > TV-Assistant/TV-Assistant-1.3.308.apk.sha256
-          ls -lh TV-Assistant/TV-Assistant-1.3.308.apk
-          cat TV-Assistant/TV-Assistant-1.3.308.apk.sha256
+            TV-Assistant/TV-Assistant-1.3.323.apk
+          sha256sum TV-Assistant/TV-Assistant-1.3.323.apk \
+            > TV-Assistant/TV-Assistant-1.3.323.apk.sha256
+          ls -lh TV-Assistant/TV-Assistant-1.3.323.apk
+          cat TV-Assistant/TV-Assistant-1.3.323.apk.sha256
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TV-Assistant-1.3.308
+          name: TV-Assistant-1.3.323
           path: |
-            TV-Assistant/TV-Assistant-1.3.308.apk
-            TV-Assistant/TV-Assistant-1.3.308.apk.sha256
+            TV-Assistant/TV-Assistant-1.3.323.apk
+            TV-Assistant/TV-Assistant-1.3.323.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -138,8 +144,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git lfs install
           git lfs track "TV-Assistant/*.apk"
-          git add .gitattributes TV-Assistant/TV-Assistant-1.3.308.apk \
-            TV-Assistant/TV-Assistant-1.3.308.apk.sha256
+          git add .gitattributes TV-Assistant/TV-Assistant-1.3.323.apk \
+            TV-Assistant/TV-Assistant-1.3.323.apk.sha256
           git diff --cached --stat
-          git commit -m "Add rebranded TV Assistant APK 1.3.308"
+          git commit -m "Add rebranded TV Assistant APK 1.3.323"
           git push origin "HEAD:$GITHUB_REF_NAME"
