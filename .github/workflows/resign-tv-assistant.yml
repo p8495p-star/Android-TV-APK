@@ -1,0 +1,138 @@
+name: Re-sign TV Assistant 1.3.316 (unchanged APK payload)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/resign-tv-assistant.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository and download Git LFS APK
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Verify repository APK and re-sign without rebuilding or patching
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+        run: |
+          set -euo pipefail
+
+          INPUT="TV-Assistant/TV-Assistant-1.3.316.apk"
+          OUTPUT="TV-Assistant-1.3.316-RESIGNED.apk"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+
+          test -s "$INPUT"
+          echo "Input SHA-256:"
+          sha256sum "$INPUT"
+
+          "$BT/apksigner" verify --verbose --print-certs "$INPUT" \
+            > original-signature.txt
+          "$BT/aapt" dump badging "$INPUT" > original-badging.txt
+          grep -F "package: name='com.p8495pstar.tvassistant'" original-badging.txt
+          grep -F "versionCode='340'" original-badging.txt
+          grep -F "versionName='1.3.316'" original-badging.txt
+          grep -F "application-label:'TV Assistant'" original-badging.txt
+
+          # A new one-time signing key is generated in the runner. The private key
+          # is not stored in the repository or included in the downloadable artifact.
+          KEYSTORE="$RUNNER_TEMP/tvassistant-resign.jks"
+          KEY_PASS="$(openssl rand -hex 24)"
+          export KEY_PASS
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE" \
+            -storetype JKS \
+            -storepass "$KEY_PASS" \
+            -keypass "$KEY_PASS" \
+            -alias tvassistant \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=TV Assistant, OU=Re-sign, O=TV Assistant"
+
+          # Re-sign the existing repository APK. No source rebuild, manifest edit,
+          # package/version change, zipalign, or resource/code patch is performed.
+          "$BT/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias tvassistant \
+            --ks-pass env:KEY_PASS \
+            --key-pass env:KEY_PASS \
+            --out "$OUTPUT" \
+            "$INPUT"
+
+          "$BT/apksigner" verify --verbose --print-certs "$OUTPUT" \
+            > resigned-signature.txt
+          "$BT/aapt" dump badging "$OUTPUT" > resigned-badging.txt
+          grep -F "package: name='com.p8495pstar.tvassistant'" resigned-badging.txt
+          grep -F "versionCode='340'" resigned-badging.txt
+          grep -F "versionName='1.3.316'" resigned-badging.txt
+          grep -F "application-label:'TV Assistant'" resigned-badging.txt
+
+          # Confirm every non-signature APK entry is byte-for-byte identical.
+          python3 - "$INPUT" "$OUTPUT" <<'PY'
+          import hashlib
+          import sys
+          import zipfile
+
+          def payload(path):
+              with zipfile.ZipFile(path) as archive:
+                  result = {}
+                  for name in archive.namelist():
+                      if name.upper().startswith("META-INF/"):
+                          continue
+                      result[name] = hashlib.sha256(archive.read(name)).hexdigest()
+                  return result
+
+          before = payload(sys.argv[1])
+          after = payload(sys.argv[2])
+          if before != after:
+              missing = sorted(set(before) - set(after))
+              added = sorted(set(after) - set(before))
+              changed = sorted(k for k in set(before) & set(after) if before[k] != after[k])
+              raise SystemExit(
+                  f"APK payload changed: missing={missing[:10]}, "
+                  f"added={added[:10]}, changed={changed[:10]}"
+              )
+          print(f"Verified: {len(before)} non-signature APK entries are byte-for-byte identical.")
+          PY
+
+          mkdir -p resign-output
+          cp "$OUTPUT" resign-output/
+          sha256sum "$OUTPUT" > resign-output/SHA256SUMS.txt
+          cp original-signature.txt resigned-signature.txt resign-output/
+          echo "Re-signed APK SHA-256:"
+          cat resign-output/SHA256SUMS.txt
+          echo "New signing certificate:"
+          cat resigned-signature.txt
+          rm -f "$KEYSTORE"
+
+      - name: Upload re-signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TV-Assistant-1.3.316-RESIGNED
+          path: resign-output/*
+          if-no-files-found: error
+          retention-days: 30
