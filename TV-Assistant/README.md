@@ -1,9 +1,9 @@
-# TV Assistant 1.3.318
+# TV Assistant 1.3.319
 
 Переименованная сборка приложения для управления Android TV и встроенного ТВ-лаунчера.
 
 - Название приложения: **TV Assistant**
-- Версия приложения: **1.3.318**
+- Версия приложения: **1.3.319**
 - Базовый upstream-релиз: **1.3.308**
 - Android package: `com.p8495pstar.tvassistant`
 - Package ТВ-лаунчера: `com.p8495pstar.tvassistant.launcher`
@@ -11,9 +11,13 @@
 
 ## Установка
 
-После успешной сборки скачайте [TV-Assistant-1.3.318.apk](https://github.com/p8495p-star/Android-TV-APK/raw/refs/heads/main/TV-Assistant/TV-Assistant-1.3.318.apk).
+После успешной сборки скачайте [TV-Assistant-1.3.319.apk](https://github.com/p8495p-star/Android-TV-APK/raw/refs/heads/main/TV-Assistant/TV-Assistant-1.3.319.apk).
 
 **Важно:** из-за отдельного Android package ID приложение устанавливается рядом с исходным TVCleanzer, а не поверх него. Данные прежней установки автоматически не переносятся.
+
+## Подпись APK
+
+APK подписывается одновременно по схемам Android v1 (JAR) и v2. Это добавляет совместимость с OEM-установщиками, которые могут отвергать пакет с одной только v2-подписью.
 
 ## Совместимость Android 16
 
