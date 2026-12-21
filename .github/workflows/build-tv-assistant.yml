@@ -141,7 +141,7 @@ jobs:
         run: |
           mkdir -p TV-Assistant
           cp source/build/app/outputs/flutter-apk/app-release.apk \
-            TV-Assistant/TV-Assistant-1.3.311.apk
+            TV-Assistant/TV-Assistant-1.3.312.apk
           sha256sum TV-Assistant/TV-Assistant-1.3.312.apk \
             > TV-Assistant/TV-Assistant-1.3.312.apk.sha256
           ls -lh TV-Assistant/TV-Assistant-1.3.312.apk
