@@ -17,7 +17,7 @@
 
 ## Совместимость Android 16
 
-Для диагностики SIGSEGV на Infinix с Android 16 сборка фиксирует `path_provider_android 2.2.22` и `shared_preferences_android 2.4.29` — версии до перехода этих Android-плагинов на Dart JNI. Workflow проверяет отсутствие `jni`, `jni_flutter` и `libdartjni.so` в итоговом APK.
+Для диагностики SIGSEGV на Infinix с Android 16 сборка фиксирует `path_provider_android 2.2.22` и `shared_preferences_android 2.4.28` — версии до перехода этих Android-плагинов на Dart JNI. Workflow проверяет отсутствие `jni`, `jni_flutter` и `libdartjni.so` в итоговом APK.
 
 ## Сведения об исходнике
 
