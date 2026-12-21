@@ -161,7 +161,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.315+339", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.316+340", "App version bump")
 
     # path_provider_android 2.3.0 replaced its stable MethodChannel implementation
     # with package:jni / jni_flutter. On this device the native trace reports
@@ -176,7 +176,7 @@ def patch_slideshow_photo_cap() -> None:
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.315';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.316';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -427,7 +427,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.315';" not in app_log_check:
+    if "const appVersion = '1.3.316';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -437,7 +437,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.315+339" not in version_check:
+    if "version: 1.3.316+340" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -696,13 +696,14 @@ class TvAssistantApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         recordPreviousProcessExit()
+        ensureStoredReportFile()
 
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
-                    appendLine("Версия приложения: 1.3.315")
+                    appendLine("Версия приложения: 1.3.316")
                     appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                     appendLine("Поток: ${thread.name}")
@@ -763,15 +764,47 @@ class TvAssistantApplication : Application() {
         }
     }
 
+    private fun ensureStoredReportFile() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val report = prefs.getString(REPORT_KEY, null)?.takeIf { it.isNotBlank() } ?: return
+        if (!prefs.getString(REPORT_FILE_URI_KEY, null).isNullOrBlank()) return
+
+        val fileName = "TV-Assistant-crash-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
+        val fileContent = report + "\n\nФайл: Downloads/TV Assistant/$fileName"
+        val fileUri = saveReportToDownloads(fileContent, fileName)
+        val updatedReport = report + if (fileUri != null) {
+            "\n\nОтчёт сохранён: Downloads/TV Assistant/$fileName"
+        } else {
+            "\n\nНе удалось сохранить файл в Downloads; текст отчёта доступен для копирования."
+        }
+        prefs.edit()
+            .putString(REPORT_KEY, updatedReport)
+            .putString(REPORT_FILE_URI_KEY, fileUri)
+            .apply()
+    }
+
     private fun recordPreviousProcessExit() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         try {
             val manager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return
-            val lastExit = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
-                .maxByOrNull { it.timestamp } ?: return
             val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            // Do not show or save the same historical crash on every later launch.
-            if (lastExit.timestamp <= prefs.getLong(LAST_EXIT_TIMESTAMP_KEY, 0L)) return
+            val lastProcessedTimestamp = prefs.getLong(LAST_EXIT_TIMESTAMP_KEY, 0L)
+            val diagnosticReasons = setOf(
+                ApplicationExitInfo.REASON_CRASH,
+                ApplicationExitInfo.REASON_CRASH_NATIVE,
+                ApplicationExitInfo.REASON_ANR,
+                ApplicationExitInfo.REASON_LOW_MEMORY,
+                ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+                ApplicationExitInfo.REASON_DEPENDENCY_DIED,
+                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE
+            )
+            // An app update or normal exit can be newer than the crash. Search the history
+            // for the newest unprocessed diagnostic exit instead of inspecting only entry 0.
+            val lastExit = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
+                .asSequence()
+                .filter { it.timestamp > lastProcessedTimestamp }
+                .filter { it.reason in diagnosticReasons }
+                .maxByOrNull { it.timestamp } ?: return
 
             val reason = when (lastExit.reason) {
                 ApplicationExitInfo.REASON_CRASH -> "Java/Kotlin crash"
@@ -794,7 +827,7 @@ class TvAssistantApplication : Application() {
                 .format(Date(lastExit.timestamp))
             var report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
-                appendLine("Версия приложения: 1.3.315")
+                appendLine("Версия приложения: 1.3.316")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
