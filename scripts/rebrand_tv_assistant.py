@@ -686,9 +686,9 @@ class TvAssistantApplication : Application() {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
                     appendLine("Версия приложения: 1.3.311")
-                    appendLine("Устройство: \${Build.MANUFACTURER} \${Build.MODEL}")
-                    appendLine("Android: \${Build.VERSION.RELEASE} (SDK \${Build.VERSION.SDK_INT})")
-                    appendLine("Поток: \${thread.name}")
+                    appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
+                    appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                    appendLine("Поток: ${thread.name}")
                     appendLine()
                     append(Log.getStackTraceString(error))
                 }.take(MAX_REPORT_LENGTH)
@@ -737,13 +737,13 @@ class TvAssistantApplication : Application() {
             val report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
                 appendLine("Версия приложения: 1.3.311")
-                appendLine("Устройство: \${Build.MANUFACTURER} \${Build.MODEL}")
-                appendLine("Android: \${Build.VERSION.RELEASE} (SDK \${Build.VERSION.SDK_INT})")
+                appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
+                appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
-                appendLine("Причина: $reason (код \${lastExit.reason})")
-                appendLine("Статус: \${lastExit.status}")
-                appendLine("Описание Android: \${lastExit.description ?: "нет"}")
-                appendLine("Память RSS: \${lastExit.rss} байт")
+                appendLine("Причина: $reason (код ${lastExit.reason})")
+                appendLine("Статус: ${lastExit.status}")
+                appendLine("Описание Android: ${lastExit.description ?: "нет"}")
+                appendLine("Память RSS: ${lastExit.rss} байт")
                 if (!trace.isNullOrBlank()) {
                     appendLine()
                     appendLine("Системный trace:")
@@ -771,7 +771,7 @@ class TvAssistantApplication : Application() {
     manifest_path = ROOT / "android/app/src/main/AndroidManifest.xml"
     replace_once(
         manifest_path,
-        'android:name="\${applicationName}"',
+        'android:name="${applicationName}"',
         'android:name=".TvAssistantApplication"',
         "Native crash-reporting Application class",
     )
