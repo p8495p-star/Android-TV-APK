@@ -1171,7 +1171,7 @@ def patch_manual_connect_diagnostics() -> None:
       ref.read(discoveryProvider.notifier).add(tv);
       if (mounted) Navigator.pop(context, tv);
     } catch (e) {
-      AppLog.error('manual connect \${a.$2}', e);
+      AppLog.error('manual connect ${a.$2}', e);
       if (mounted) {
         setState(() => _error = tr('Не удалось подключиться к {0}. Проверьте адрес, что отладка включена и что на экране телевизора нажали «Разрешить».', [_addr.text.trim()]));
       }
@@ -1201,7 +1201,7 @@ def patch_manual_connect_diagnostics() -> None:
       ref.read(discoveryProvider.notifier).add(tv);
       if (mounted) Navigator.pop(context, tv);
     } catch (e) {
-      AppLog.error('manual connect \${a.$2}', e);
+      AppLog.error('manual connect ${a.$2}', e);
       if (mounted) {
         setState(() => _error = _connectionError(e, a.$1, a.$2));
       }
