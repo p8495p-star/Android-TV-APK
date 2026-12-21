@@ -172,7 +172,7 @@ def patch_slideshow_photo_cap() -> None:
         raise RuntimeError("Unexpected existing dependency_overrides; inspect before modifying.")
     pubspec.write_text(
         pubspec_source.rstrip()
-        + "\\n\\ndependency_overrides:\\n  path_provider_android: 2.2.22\\n",
+        + "\n\ndependency_overrides:\n  path_provider_android: 2.2.22\n",
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
