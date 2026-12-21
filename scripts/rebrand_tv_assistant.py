@@ -5,6 +5,7 @@ The upstream URLs and third-party notice files are deliberately preserved.
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
@@ -148,6 +149,276 @@ def make_brand_assets() -> None:
     banner_path.parent.mkdir(parents=True, exist_ok=True)
     banner.save(banner_path)
 
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    content = path.read_text(encoding="utf-8")
+    count = content.count(old)
+    if count != 1:
+        raise RuntimeError(f"{label}: expected exactly one source match, found {count} in {path}")
+    path.write_text(content.replace(old, new, 1), encoding="utf-8")
+
+
+def patch_slideshow_photo_cap() -> None:
+    """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
+    pubspec = ROOT / "pubspec.yaml"
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.309+333", "App version bump")
+
+    dart = ROOT / "lib/screens/launcher_edit_screen.dart"
+    dart_source = dart.read_text(encoding="utf-8")
+    if "import 'dart:typed_data';" not in dart_source:
+        dart_source = dart_source.replace(
+            "import 'dart:io';\n",
+            "import 'dart:io';\nimport 'dart:typed_data';\n",
+            1,
+        )
+        dart.write_text(dart_source, encoding="utf-8")
+
+    old_method = """  Future<void> _addPhotos() async {
+    List<XFile> picked;
+    try {
+      picked = await ImagePicker().pickMultiImage(maxWidth: 1920, maxHeight: 1920, imageQuality: 92, limit: 30);
+    } catch (e) {
+      AppLog.error('pick photos', e);
+      _snack(tr('Нет доступа к фото. Разрешите его в настройках телефона.'));
+      return;
+    }
+    if (picked.isEmpty) return;
+    final bytes = <Uint8List>[];
+    for (final x in picked.take(30)) {
+      final b = await x.readAsBytes();
+      if (b.isNotEmpty) bytes.add(b);
+    }
+    if (bytes.isEmpty) {
+      _snack(tr('Не удалось прочитать фото. Выберите другое.'));
+      return;
+    }
+    setState(() => _photoStep = tr('Отправляем фото {0} из {1}…', [1, bytes.length]));
+    try {
+      await ref.read(adbServiceProvider).addPhotos(widget.tv, bytes, onProgress: (done, total) {
+        if (mounted && done < total) {
+          setState(() => _photoStep = tr('Отправляем фото {0} из {1}…', [done + 1, total]));
+        }
+      });
+      HapticFeedback.mediumImpact();
+      _snack(tr('Фото добавлены: {0}', [bytes.length]));
+    } on AdbException catch (e) {
+      AppLog.error('photos', e);
+      _snack(e.message);
+    } catch (e) {
+      AppLog.error('photos', e);
+      _snack(tr('Не получилось: телевизор не отвечает.'));
+    }
+    if (mounted) setState(() => _photoStep = null);
+    await _load();
+  }
+
+"""
+    new_method = """  Future<void> _addPhotos() async {
+    List<XFile> picked;
+    try {
+      picked = await ImagePicker().pickMultiImage(maxWidth: 1920, maxHeight: 1920, imageQuality: 92);
+    } catch (e) {
+      AppLog.error('pick photos', e);
+      _snack(tr('Нет доступа к фото. Разрешите его в настройках телефона.'));
+      return;
+    }
+    if (picked.isEmpty) return;
+
+    // No application count limit. Read and send small batches so a large selection
+    // does not keep every JPEG in phone memory at the same time.
+    const batchSize = 8;
+    final total = picked.length;
+    var uploaded = 0;
+    setState(() => _photoStep = tr('Отправляем фото {0} из {1}…', [1, total]));
+    try {
+      for (var start = 0; start < total; start += batchSize) {
+        final end = start + batchSize < total ? start + batchSize : total;
+        final batch = <Uint8List>[];
+        for (final x in picked.sublist(start, end)) {
+          try {
+            final bytes = await x.readAsBytes();
+            if (bytes.isNotEmpty) batch.add(bytes);
+          } catch (e) {
+            AppLog.error('read photo', e);
+          }
+        }
+        if (batch.isEmpty) continue;
+
+        final batchOffset = start;
+        await ref.read(adbServiceProvider).addPhotos(widget.tv, batch, onProgress: (done, batchTotal) {
+          if (mounted && done < batchTotal) {
+            setState(() => _photoStep = tr('Отправляем фото {0} из {1}…', [batchOffset + done + 1, total]));
+          }
+        });
+        uploaded += batch.length;
+      }
+      if (uploaded == 0) {
+        _snack(tr('Не удалось прочитать фото. Выберите другое.'));
+      } else {
+        HapticFeedback.mediumImpact();
+        _snack(tr('Фото добавлены: {0}', [uploaded]));
+      }
+    } on AdbException catch (e) {
+      AppLog.error('photos', e);
+      _snack(e.message);
+    } catch (e) {
+      AppLog.error('photos', e);
+      _snack(tr('Не получилось: телевизор не отвечает.'));
+    }
+    if (mounted) setState(() => _photoStep = null);
+    await _load();
+  }
+
+"""
+    replace_once(dart, old_method, new_method, "Phone photo picker")
+
+    # The TV-side storage used to discard older images once it reached 30.
+    launcher_src = ROOT / "launcher/src/com/p8495pstar/tvassistant/launcher"
+    photos = launcher_src / "Photos.java"
+    replace_once(
+        photos,
+        " * sends them already scaled to ≤1920 px (a few hundred KB each), at most [MAX]; only the\n",
+        " * sends them already scaled to ≤1920 px (a few hundred KB each). Only the\n",
+        "Photo storage comment",
+    )
+    replace_once(photos, "    static final int MAX = 30;\n\n", "", "Photo MAX constant")
+    replace_once(
+        photos,
+        """    /** Keeps the newest [MAX]. */
+    static void trim(Context c) {
+        List<File> all = list(c);
+        for (int i = 0; i < all.size() - MAX; i++) {
+            //noinspection ResultOfMethodCallIgnored
+            all.get(i).delete();
+        }
+    }
+
+""",
+        "",
+        "Photo auto-trim method",
+    )
+
+    files_activity = launcher_src / "FilesActivity.java"
+    replace_once(
+        files_activity,
+        """        status.setText(wallpaper ? T.t("Выберите фото для фона главного экрана.")
+                : T.f("Фото для фоторамки и заставки (до {0}). Сейчас: {1}.", Photos.MAX, Photos.count(this)));""",
+        """        status.setText(wallpaper ? T.t("Выберите фото для фона главного экрана.")
+                : T.f("Фото для фоторамки и заставки. Сейчас: {0}.", Photos.count(this)));""",
+        "USB photo count label",
+    )
+    replace_once(
+        files_activity,
+        """        int room = Photos.MAX - Photos.count(this);
+        if (room <= 0) {
+            Toast.makeText(this, T.f("В фоторамке уже {0} фото — сначала уберите лишние.", Photos.MAX), Toast.LENGTH_LONG).show();
+            return;
+        }
+        busy = true;
+        final List<File> take = files.subList(0, Math.min(room, files.size()));""",
+        """        busy = true;
+        // Snapshot the complete selection; photos are copied one at a time on the worker thread.
+        final List<File> take = new ArrayList<>(files);""",
+        "USB photo import cap",
+    )
+
+    receiver = launcher_src / "ConfigReceiver.java"
+    replace_once(
+        receiver,
+        """        if (intent.hasExtra("photos")) {
+            String what = intent.getStringExtra("photos");
+            if ("clear".equals(what)) Photos.clear(context); else Photos.trim(context);
+            p.bumpPhotos();
+        }""",
+        """        if (intent.hasExtra("photos")) {
+            if ("clear".equals(intent.getStringExtra("photos"))) Photos.clear(context);
+            // Adding photos only bumps the revision. Never trim older slideshow images.
+            p.bumpPhotos();
+        }""",
+        "Photo trim broadcast",
+    )
+
+    # Keep localization keys aligned with the revised Russian source strings.
+    l10n = ROOT / "tools/l10n"
+    old_photo_help = "До 30 фото. Они уменьшаются до 1920 пикселей и занимают немного места."
+    new_photo_help = "Количество фото не ограничено. Они уменьшаются до 1920 пикселей и занимают немного места."
+    key_file = l10n / "keys.json"
+    keys = json.loads(key_file.read_text(encoding="utf-8"))
+    if old_photo_help not in keys:
+        raise RuntimeError("The slideshow photo-help key was not found in tools/l10n/keys.json.")
+    keys[keys.index(old_photo_help)] = new_photo_help
+    key_file.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    array_translations = {
+        "tr_en.json": "No fixed photo-count limit. Photos are scaled down to 1920 pixels and take little space.",
+        "tr_fr.json": "Aucune limite fixe sur le nombre de photos. Elles sont réduites à 1920 pixels et prennent peu de place.",
+        "tr_uk.json": "Кількість фото не обмежена. Вони зменшуються до 1920 пікселів і займають небагато місця.",
+    }
+    translated_arrays = 0
+    for path in l10n.glob("tr_*.json"):
+        try:
+            values = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if not isinstance(values, list):
+            continue
+        changed = False
+        for i, value in enumerate(values):
+            if value == old_photo_help:
+                values[i] = array_translations.get(path.name, new_photo_help)
+                changed = True
+        if changed:
+            path.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            translated_arrays += 1
+    if translated_arrays == 0:
+        raise RuntimeError("No phone slideshow localization arrays were updated.")
+
+    # Launcher strings are key/value dictionaries; strip only the old parenthetical
+    # cap and renumber the remaining current-count placeholder.
+    old_status_key = "Фото для фоторамки и заставки (до {0}). Сейчас: {1}."
+    new_status_key = "Фото для фоторамки и заставки. Сейчас: {0}."
+    obsolete_error_key = "В фоторамке уже {0} фото — сначала уберите лишние."
+    launcher_translations = 0
+    launcher_l10n = l10n / "launcher"
+    for path in launcher_l10n.glob("*.json"):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if old_status_key not in data and obsolete_error_key not in data:
+            continue
+        updated = {}
+        for key, value in data.items():
+            if key == obsolete_error_key:
+                continue
+            if key == old_status_key:
+                value = re.sub(r"\s*[（(][^（）()]*\{0\}[^（）()]*[）)]", "", value)
+                value = value.replace("{1}", "{0}")
+                key = new_status_key
+            updated[key] = value
+        path.write_text(json.dumps(updated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        launcher_translations += 1
+    if launcher_translations == 0:
+        raise RuntimeError("No launcher photo-count translation dictionaries were updated.")
+
+    # Fail fast if any of the slideshow-specific caps survived. Keep the separate
+    # 30-track music playlist limit intact; this request is only about slideshow photos.
+    dart_check = dart.read_text(encoding="utf-8")
+    photos_check = photos.read_text(encoding="utf-8")
+    files_check = files_activity.read_text(encoding="utf-8")
+    receiver_check = receiver.read_text(encoding="utf-8")
+    version_check = pubspec.read_text(encoding="utf-8")
+    if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
+        raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
+    if "Photos.MAX" in photos_check or "MAX = 30" in photos_check or "void trim(Context c)" in photos_check:
+        raise SystemExit("TV slideshow storage still contains a 30-photo cap.")
+    if "Photos.MAX" in files_check or "Photos.trim(context)" in receiver_check:
+        raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
+    if old_photo_help in dart_check or old_status_key in files_check:
+        raise SystemExit("A slideshow label still advertises the 30-photo cap.")
+    if "version: 1.3.309+333" not in version_check:
+        raise SystemExit("TV Assistant app version was not updated.")
+    if "files = files.take(30).toList();" not in dart_check:
+        raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
+    print("Slideshow photo cap removed: phone picker, phone upload, TV storage, and USB import.")
+
 def main() -> None:
     if not (ROOT / "pubspec.yaml").is_file() or not (ROOT / "launcher" / "build.sh").is_file():
         raise SystemExit("Unexpected upstream source layout; refusing to rebrand.")
@@ -197,6 +468,8 @@ def main() -> None:
             if target.exists():
                 raise RuntimeError(f"Path rename collision: {target}")
             path.rename(target)
+
+    patch_slideshow_photo_cap()
 
     make_brand_assets()
 
