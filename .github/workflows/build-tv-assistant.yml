@@ -33,13 +33,25 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK 36
+      - name: Locate and install Android SDK 36
         run: |
-          set -euo pipefail
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          set -eu
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls -la "$ANDROID_HOME" || true
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            for candidate in "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager; do
+              if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find /usr/local/lib/android /opt /usr/lib/android-sdk -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+          echo "Selected sdkmanager: ${SDKMANAGER:-not found}"
+          test -n "$SDKMANAGER"
           test -x "$SDKMANAGER"
-          LICENSE_ACCEPTS="$(printf "y\\n%.0s" {1..100})"
-          "$SDKMANAGER" --licenses <<< "$LICENSE_ACCEPTS"
+          yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Flutter
