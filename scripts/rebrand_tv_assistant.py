@@ -204,6 +204,10 @@ def main() -> None:
     if 'package="com.p8495pstar.tvassistant.launcher"' not in manifest:
         raise SystemExit("TV launcher package rebrand check failed.")
     app_manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+    app_manifest, app_label_count = re.subn(r'android:label="[^"]+"', 'android:label="TV Assistant"', app_manifest, count=1)
+    if app_label_count != 1:
+        raise SystemExit("Phone app manifest label attribute was not found.")
+    (ROOT / "android/app/src/main/AndroidManifest.xml").write_text(app_manifest, encoding="utf-8")
     if 'android:label="TV Assistant"' not in app_manifest:
         raise SystemExit("Phone app label rebrand check failed.")
     print(f"Rebrand complete: TV Assistant; modified {changed} text files and regenerated app/TV icons.")
