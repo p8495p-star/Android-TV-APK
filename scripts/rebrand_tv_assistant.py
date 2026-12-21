@@ -161,7 +161,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.317+341", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.318+342", "App version bump")
 
     # Two Android plugins in the upstream lockfile moved to Dart JNI:
     # path_provider_android 2.3.0 and shared_preferences_android 2.5.0.
@@ -179,7 +179,7 @@ def patch_slideshow_photo_cap() -> None:
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.317';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.318';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -430,7 +430,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.317';" not in app_log_check:
+    if "const appVersion = '1.3.318';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -440,7 +440,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.317+341" not in version_check:
+    if "version: 1.3.318+342" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -706,7 +706,7 @@ class TvAssistantApplication : Application() {
             try {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
-                    appendLine("Версия приложения: 1.3.317")
+                    appendLine("Версия приложения: 1.3.318")
                     appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                     appendLine("Поток: ${thread.name}")
@@ -830,7 +830,7 @@ class TvAssistantApplication : Application() {
                 .format(Date(lastExit.timestamp))
             var report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
-                appendLine("Версия приложения: 1.3.317")
+                appendLine("Версия приложения: 1.3.318")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
@@ -1084,6 +1084,224 @@ class CrashGateActivity : Activity() {
         raise SystemExit(f"Startup diagnostics check failed; missing: {missing}")
     print("Startup diagnostics installed: startup exceptions, Flutter UI errors and uncaught async errors show a detailed dialog.")
 
+
+def patch_manual_connect_diagnostics() -> None:
+    """Explain per-app ADB authorization and distinguish TCP, auth and pairing failures."""
+    dart = ROOT / "lib/widgets/manual_connect.dart"
+    source = dart.read_text(encoding="utf-8")
+
+    if "import 'dart:async';" not in source:
+        source = source.replace(
+            "import 'package:flutter/material.dart';",
+            "import 'dart:async';\nimport 'dart:io';\n\nimport 'package:flutter/material.dart';",
+            1,
+        )
+    elif "import 'dart:io';" not in source:
+        source = source.replace(
+            "import 'dart:async';",
+            "import 'dart:async';\nimport 'dart:io';",
+            1,
+        )
+    if "import '../services/adb_client.dart';" not in source:
+        source = source.replace(
+            "import '../services/adb_package_manager.dart';",
+            "import '../services/adb_client.dart';\nimport '../services/adb_package_manager.dart';",
+            1,
+        )
+    source = source.replace(
+        "import '../screens/pair_screen.dart' show AddrFormatter;",
+        "import '../screens/pair_screen.dart';",
+        1,
+    )
+
+    old_state = """  bool _busy = false;
+  String? _error;"""
+    new_state = """  bool _busy = false;
+  bool _awaitingApproval = false;
+  String? _error;
+
+  String _connectionError(Object error, String host, int port) {
+    if (error is SocketException) {
+      final os = error.osError?.message ?? error.message;
+      final lines = <String>[
+        'Не удалось открыть TCP-соединение с $host:$port.',
+        if (os.trim().isNotEmpty) os,
+        if (port == 5555)
+          'Если на ТВ включена «Беспроводная отладка» (Google TV / Android 11+), порт 5555 не подходит. Вернитесь назад и выберите «Подключить по коду»: после сопряжения нужен порт с главного экрана «Беспроводная отладка».',
+        'Проверьте, что телефон и ТВ находятся в одной сети Wi-Fi, а VPN на телефоне выключен.',
+      ];
+      if (os.toLowerCase().contains('operation not permitted')) {
+        lines.add('Android запретил доступ к локальной сети. Проверьте разрешение «Устройства поблизости» для TV Assistant в настройках приложений.');
+      }
+      return lines.join('\\n');
+    }
+    if (error is AdbAuthException || error is AdbException) {
+      final detail = error is AdbException ? error.message : error.toString();
+      final lower = detail.toLowerCase();
+      if (lower.contains('timed out waiting for approval')) {
+        return 'Телевизор ответил, но не получил разрешение для TV Assistant. На ТВ примите запрос «Разрешить отладку?» и включите «Всегда разрешать с этого устройства». У TV Assistant отдельный ADB-ключ: разрешение, выданное оригинальному TVCleanzer, автоматически не переносится.';
+      }
+      if (lower.contains('did not respond') || lower.contains('network debugging')) {
+        return 'TCP-порт доступен не как ADB. Проверьте, что включена именно «Отладка по сети» на порту 5555. Для Google TV / Android 11+ используйте «Подключить по коду».\\nДетали: $detail';
+      }
+      return 'Телевизор ответил, но ADB-подключение не завершилось. Проверьте запрос авторизации на экране ТВ.\\nДетали: $detail';
+    }
+    if (error is TimeoutException) {
+      return 'Телевизор не ответил за отведённое время. Проверьте IP, порт и доступность ТВ в той же сети Wi-Fi.\\nДетали: $error';
+    }
+    return 'Не удалось подключиться к $host:$port.\\nДетали: $error';
+  }"""
+    if source.count(old_state) != 1:
+        raise RuntimeError("Manual-connect state block changed; refusing to patch.")
+    source = source.replace(old_state, new_state, 1)
+
+    old_connect = """  Future<void> _connect() async {
+    final a = ManualTvs.parse(_addr.text);
+    if (a == null) {
+      return setState(() => _error = tr('Введите IP-адрес телевизора, например 192.168.1.50'));
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final tv = await ref
+          .read(adbServiceProvider)
+          .getDeviceInfo(a.$1, port: a.$2)
+          .timeout(const Duration(seconds: 80));
+      await ManualTvs.remember(a.$1, a.$2);
+      await ref.read(currentTvProvider.notifier).select(tv);
+      ref.read(discoveryProvider.notifier).add(tv);
+      if (mounted) Navigator.pop(context, tv);
+    } catch (e) {
+      AppLog.error('manual connect \${a.$2}', e);
+      if (mounted) {
+        setState(() => _error = tr('Не удалось подключиться к {0}. Проверьте адрес, что отладка включена и что на экране телевизора нажали «Разрешить».', [_addr.text.trim()]));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }"""
+    new_connect = """  Future<void> _connect() async {
+    final a = ManualTvs.parse(_addr.text);
+    if (a == null) {
+      return setState(() => _error = tr('Введите IP-адрес телевизора, например 192.168.1.50'));
+    }
+    setState(() { _busy = true; _awaitingApproval = false; _error = null; });
+    try {
+      final tv = await ref
+          .read(adbServiceProvider)
+          .getDeviceInfo(
+            a.$1,
+            port: a.$2,
+            onAwaitingApproval: () {
+              if (mounted) setState(() => _awaitingApproval = true);
+            },
+          )
+          .timeout(const Duration(seconds: 80));
+      await ManualTvs.remember(a.$1, a.$2);
+      await ref.read(currentTvProvider.notifier).select(tv);
+      ref.read(discoveryProvider.notifier).add(tv);
+      if (mounted) Navigator.pop(context, tv);
+    } catch (e) {
+      AppLog.error('manual connect \${a.$2}', e);
+      if (mounted) {
+        setState(() => _error = _connectionError(e, a.$1, a.$2));
+      }
+    } finally {
+      if (mounted) setState(() { _busy = false; _awaitingApproval = false; });
+    }
+  }
+
+  void _openPairScreen() {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(MaterialPageRoute(builder: (_) => const PairScreen()));
+  }"""
+    if source.count(old_connect) != 1:
+        raise RuntimeError("Manual-connect method changed; refusing to patch.")
+    source = source.replace(old_connect, new_connect, 1)
+
+    old_intro = """            Text(
+                tr('Если поиск не находит телевизор, хотя отладка включена. IP есть на ТВ: Настройки → Об устройстве → Статус (или Сеть).'),
+                style: TextStyle(fontSize: 13, color: AppColors.fgMid, height: 1.4)),
+            const Gap(16),"""
+    new_intro = """            Text(
+                tr('Если поиск не находит телевизор, хотя отладка включена. IP есть на ТВ: Настройки → Об устройстве → Статус (или Сеть).'),
+                style: TextStyle(fontSize: 13, color: AppColors.fgMid, height: 1.4)),
+            const Gap(8),
+            Text(
+              'Важно: у TV Assistant отдельный ADB-ключ. При первом подключении телевизор должен отдельно разрешить именно это приложение — разрешение оригинального TVCleanzer не переносится.',
+              style: TextStyle(fontSize: 12, color: AppColors.accent, height: 1.4),
+            ),
+            const Gap(16),"""
+    if source.count(old_intro) != 1:
+        raise RuntimeError("Manual-connect intro block changed; refusing to patch.")
+    source = source.replace(old_intro, new_intro, 1)
+
+    old_helper = "helperText: tr('Порт 5555 подставится сам. Для другого порта: адрес:порт'),"
+    new_helper = "helperText: tr('Порт 5555 подставится сам. Для другого порта: адрес:порт. Для Google TV / Android 11+ с «Беспроводной отладкой» используйте подключение по коду.'),"
+    if source.count(old_helper) != 1:
+        raise RuntimeError("Manual-connect helper text changed; refusing to patch.")
+    source = source.replace(old_helper, new_helper, 1)
+
+    old_busy = """            if (_busy) ...[
+              const Gap(12),
+              Text(tr('На экране телевизора может появиться «Разрешить отладку?» — отметьте «Всегда разрешать» и нажмите «Разрешить».'),
+                  style: TextStyle(fontSize: 13, color: AppColors.accent, height: 1.4)),
+            ],"""
+    new_busy = """            if (_busy) ...[
+              const Gap(12),
+              Text(
+                _awaitingApproval
+                    ? 'TV Assistant отправил телевизору новый ADB-ключ. На ТВ должно появиться «Разрешить отладку?». Отметьте «Всегда разрешать с этого устройства» и нажмите «Разрешить».'
+                    : tr('На экране телевизора может появиться «Разрешить отладку?» — отметьте «Всегда разрешать» и нажмите «Разрешить».'),
+                style: TextStyle(fontSize: 13, color: AppColors.accent, height: 1.4),
+              ),
+            ],"""
+    if source.count(old_busy) != 1:
+        raise RuntimeError("Manual-connect busy hint changed; refusing to patch.")
+    source = source.replace(old_busy, new_busy, 1)
+
+    old_button = """            FilledButton(
+              onPressed: _busy ? null : _connect,
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              child: _busy
+                  ? SizedBox(width: 20, height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.bg))
+                  : Text(tr('Подключить')),
+            ),"""
+    new_button = """            FilledButton(
+              onPressed: _busy ? null : _connect,
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              child: _busy
+                  ? SizedBox(width: 20, height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.bg))
+                  : Text(tr('Подключить')),
+            ),
+            const Gap(8),
+            Center(
+              child: TextButton.icon(
+                onPressed: _busy ? null : _openPairScreen,
+                icon: const Icon(Icons.pin_rounded, size: 18),
+                label: const Text('Google TV / Android 11+ — подключить по коду'),
+              ),
+            ),"""
+    if source.count(old_button) != 1:
+        raise RuntimeError("Manual-connect action block changed; refusing to patch.")
+    source = source.replace(old_button, new_button, 1)
+
+    required = [
+        "onAwaitingApproval:",
+        "AdbAuthException",
+        "SocketException",
+        "У TV Assistant отдельный ADB-ключ",
+        "_openPairScreen",
+        "Google TV / Android 11+ — подключить по коду",
+    ]
+    missing = [item for item in required if item not in source]
+    if missing:
+        raise SystemExit(f"Manual-connect diagnostics check failed: {missing}")
+    dart.write_text(source, encoding="utf-8")
+    print("Manual connection now explains per-app ADB authorization, distinguishes socket/auth failures and links to Wireless debugging pairing.")
+
 def main() -> None:
     if not (ROOT / "pubspec.yaml").is_file() or not (ROOT / "launcher" / "build.sh").is_file():
         raise SystemExit("Unexpected upstream source layout; refusing to rebrand.")
@@ -1136,6 +1354,7 @@ def main() -> None:
 
     patch_slideshow_photo_cap()
     patch_startup_error_dialog()
+    patch_manual_connect_diagnostics()
 
     make_brand_assets()
 
