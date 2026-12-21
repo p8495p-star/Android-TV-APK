@@ -161,9 +161,9 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.309+333", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.310+334", "App version bump")
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.309';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.310';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -414,7 +414,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.309';" not in app_log_check:
+    if "const appVersion = '1.3.310';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -424,11 +424,253 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.309+333" not in version_check:
+    if "version: 1.3.310+334" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
     print("Slideshow photo cap removed: phone picker, phone upload, TV storage, and USB import.")
+
+
+def patch_startup_error_dialog() -> None:
+    """Show a Russian diagnostic dialog for startup, framework and async failures."""
+    dart = ROOT / "lib/main.dart"
+    source = dart.read_text(encoding="utf-8")
+
+    if "import 'dart:async';" not in source:
+        source = source.replace(
+            "import 'widgets/whats_new_card.dart';",
+            "import 'dart:async';\nimport 'dart:ui' show PlatformDispatcher;\n\nimport 'widgets/whats_new_card.dart';",
+            1,
+        )
+    elif "import 'dart:ui' show PlatformDispatcher;" not in source:
+        source = source.replace(
+            "import 'dart:async';",
+            "import 'dart:async';\nimport 'dart:ui' show PlatformDispatcher;",
+            1,
+        )
+
+    replacement = r'''final GlobalKey<NavigatorState> _appNavigatorKey = GlobalKey<NavigatorState>();
+Object? _queuedAppError;
+StackTrace? _queuedAppErrorStack;
+String _queuedAppErrorStage = 'Запуск приложения';
+bool _appErrorDialogShowing = false;
+String _currentStartupStage = 'Инициализация приложения';
+
+void _reportAppError(String stage, Object error, StackTrace stack) {
+  _queuedAppError = error;
+  _queuedAppErrorStack = stack;
+  _queuedAppErrorStage = stage;
+  AppLog.error(stage, '$error\n$stack');
+  WidgetsBinding.instance.addPostFrameCallback((_) => _showQueuedAppError());
+}
+
+void _showQueuedAppError() {
+  if (_appErrorDialogShowing) return;
+  final navigator = _appNavigatorKey.currentState;
+  final error = _queuedAppError;
+  if (navigator == null || error == null) return;
+
+  _queuedAppError = null;
+  final details = 'Этап: $_queuedAppErrorStage\n\n'
+      'Ошибка: $error\n\n'
+      'Стек вызовов:\n' + (_queuedAppErrorStack?.toString() ?? 'Не предоставлен');
+  _appErrorDialogShowing = true;
+
+  showDialog<void>(
+    context: navigator.context,
+    barrierDismissible: false,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Ошибка TV Assistant'),
+      content: SizedBox(
+        width: 720,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 520),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              details,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Clipboard.setData(ClipboardData(text: details)),
+          child: const Text('Копировать ошибку'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Закрыть'),
+        ),
+      ],
+    ),
+  ).whenComplete(() {
+    _appErrorDialogShowing = false;
+    if (_queuedAppError != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showQueuedAppError());
+    }
+  });
+}
+
+void _installAppErrorHandlers() {
+  FlutterError.onError = (details) {
+    final context = [
+      details.library,
+      details.context?.toDescription(),
+    ].whereType<String>().where((value) => value.isNotEmpty).join(', ');
+    final stage = context.isEmpty ? 'Ошибка интерфейса' : 'Ошибка интерфейса: $context';
+    _reportAppError(stage, details.exception, details.stack ?? StackTrace.current);
+    FlutterError.presentError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    _reportAppError('Необработанная ошибка платформы', error, stack);
+    return true;
+  };
+
+  ErrorWidget.builder = (details) => Material(
+        color: const Color(0xFF8B1E1E),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            'Ошибка отображения. Причина будет показана во всплывающем окне.',
+            style: const TextStyle(color: Colors.white, fontSize: 16),
+          ),
+        ),
+      );
+}
+
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    _installAppErrorHandlers();
+
+    try {
+      _currentStartupStage = 'Загрузка информации об изменениях';
+      await WhatsNew.init();
+
+      _currentStartupStage = 'Загрузка языковых настроек';
+      initLanguage();
+
+      _currentStartupStage = 'Загрузка имён телевизоров';
+      await TvNames.load();
+
+      _currentStartupStage = 'Настройка системных панелей';
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
+      ));
+
+      _currentStartupStage = 'Настройка ориентации экрана';
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
+
+      _currentStartupStage = 'Инициализация сервисов приложения';
+      TipJar.instance.init();
+      Supporter.instance.init();
+
+      _currentStartupStage = 'Загрузка оформления приложения';
+      await AppLookController.instance.init();
+
+      _currentStartupStage = 'Показ главного экрана';
+      runApp(const ProviderScope(child: TvCleanzerApp()));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _currentStartupStage = 'Работа приложения';
+      });
+    } catch (error, stack) {
+      final failedStage = _currentStartupStage;
+      _reportAppError(failedStage, error, stack);
+      runApp(_StartupFailureApp(stage: failedStage, error: error));
+    }
+  }, (error, stack) {
+    _reportAppError(_currentStartupStage, error, stack);
+  });
+}
+
+class _StartupFailureApp extends StatelessWidget {
+  const _StartupFailureApp({required this.stage, required this.error});
+
+  final String stage;
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      navigatorKey: _appNavigatorKey,
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: const Color(0xFF111827),
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.redAccent, size: 56),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'TV Assistant не удалось запустить',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Этап: $stage', style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 8),
+                  Text(error.toString(), textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white)),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: _showQueuedAppError,
+                    child: const Text('Показать подробности'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class TvCleanzerApp'''
+
+    pattern = re.compile(r"Future<void> main\(\) async \{.*?\n\}\n\nclass TvCleanzerApp", re.S)
+    source, count = pattern.subn(lambda _: replacement, source, count=1)
+    if count != 1:
+        raise RuntimeError("Could not replace the original main() startup sequence.")
+
+    dart.write_text(source, encoding="utf-8")
+    replace_once(
+        dart,
+        "      title: 'TV Assistant',\n",
+        "      title: 'TV Assistant',\n      navigatorKey: _appNavigatorKey,\n",
+        "Application navigator key for crash dialogs",
+    )
+
+    check = dart.read_text(encoding="utf-8")
+    required = [
+        "runZonedGuarded",
+        "PlatformDispatcher.instance.onError",
+        "FlutterError.onError",
+        "_StartupFailureApp",
+        "Ошибка TV Assistant",
+        "Копировать ошибку",
+        "navigatorKey: _appNavigatorKey",
+    ]
+    missing = [item for item in required if item not in check]
+    if missing:
+        raise SystemExit(f"Startup diagnostics check failed; missing: {missing}")
+    print("Startup diagnostics installed: startup exceptions, Flutter UI errors and uncaught async errors show a detailed dialog.")
 
 def main() -> None:
     if not (ROOT / "pubspec.yaml").is_file() or not (ROOT / "launcher" / "build.sh").is_file():
@@ -481,6 +723,7 @@ def main() -> None:
             path.rename(target)
 
     patch_slideshow_photo_cap()
+    patch_startup_error_dialog()
 
     make_brand_assets()
 
