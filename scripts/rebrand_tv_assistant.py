@@ -913,10 +913,11 @@ class CrashGateActivity : Activity() {
     # use Flutter's Skia renderer instead of the default Impeller/Vulkan path.
     replace_once(
         manifest_path,
-        '        <meta-data\\n            android:name="flutterEmbedding"\\n',
-        '        <meta-data\\n            android:name="io.flutter.embedding.android.EnableImpeller"\\n'
-        '            android:value="false" />\\n'
-        '        <meta-data\\n            android:name="flutterEmbedding"\\n',
+        '    </application>',
+        '        <meta-data\n'
+        '            android:name="io.flutter.embedding.android.EnableImpeller"\n'
+        '            android:value="false" />\n'
+        '    </application>',
         "Disable Impeller for Mali compatibility test",
     )
     manifest_source = manifest_path.read_text(encoding="utf-8")
