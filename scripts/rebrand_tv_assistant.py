@@ -813,12 +813,13 @@ class TvAssistantApplication : Application() {
     companion object {'''
     if "showPreviousCrashIfAny" in activity_source:
         raise RuntimeError("Native crash dialog is already present in MainActivity.")
-    activity_source = rep(
-        activity_source,
+    replace_once(
+        activity,
         "class MainActivity : FlutterActivity() {\n    companion object {",
         activity_block,
         "Native crash dialog injection",
     )
+    activity_source = activity.read_text(encoding="utf-8")
     activity.write_text(activity_source, encoding="utf-8")
 
     if 'android:name=".TvAssistantApplication"' not in manifest_source:
