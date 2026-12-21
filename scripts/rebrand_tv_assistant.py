@@ -196,6 +196,11 @@ def main() -> None:
     if 'applicationId = "com.p8495pstar.tvassistant"' not in gradle:
         raise SystemExit("Android applicationId rebrand check failed.")
     manifest = (ROOT / "launcher/AndroidManifest.xml").read_text(encoding="utf-8")
+    # The launcher manifest carries its own legacy package attribute; normalize it explicitly.
+    manifest, replacements = re.subn(r'package="[^"]+"', 'package="com.p8495pstar.tvassistant.launcher"', manifest, count=1)
+    if replacements != 1:
+        raise SystemExit("TV launcher manifest package attribute was not found.")
+    (ROOT / "launcher/AndroidManifest.xml").write_text(manifest, encoding="utf-8")
     if 'package="com.p8495pstar.tvassistant.launcher"' not in manifest:
         raise SystemExit("TV launcher package rebrand check failed.")
     app_manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
