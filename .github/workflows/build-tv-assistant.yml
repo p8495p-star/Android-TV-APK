@@ -1,4 +1,4 @@
-name: Build TV Assistant 1.3.319
+name: Build TV Assistant 1.3.320
 
 on:
   push:
@@ -130,8 +130,11 @@ jobs:
             grep -n -E '^  (jni|jni_flutter|jni_util):$' pubspec.lock
             exit 1
           fi
-          # Regenerate this file from production dependencies only.
-          rm -f android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+          # Keep Flutter's generated plugin registrant. Removing it disables Android plugins,
+          # including shared_preferences, and causes SharedPreferencesApi.getAll channel errors.
+          REGISTRANT="android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java"
+          test -s "$REGISTRANT"
+          grep -F 'SharedPreferencesPlugin' "$REGISTRANT"
           flutter build apk --release --no-pub
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
@@ -167,7 +170,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" \
             | grep -F "application-label:'TV Assistant'"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" \
-            | grep -F "versionName='1.3.319'"
+            | grep -F "versionName='1.3.320'"
 
           python3 - "$APK" <<'PY'
           import sys, zipfile
@@ -193,19 +196,19 @@ jobs:
         run: |
           mkdir -p TV-Assistant
           cp source/build/app/outputs/flutter-apk/app-release.apk \
-            TV-Assistant/TV-Assistant-1.3.319.apk
-          sha256sum TV-Assistant/TV-Assistant-1.3.319.apk \
-            > TV-Assistant/TV-Assistant-1.3.319.apk.sha256
-          ls -lh TV-Assistant/TV-Assistant-1.3.319.apk
-          cat TV-Assistant/TV-Assistant-1.3.319.apk.sha256
+            TV-Assistant/TV-Assistant-1.3.320.apk
+          sha256sum TV-Assistant/TV-Assistant-1.3.320.apk \
+            > TV-Assistant/TV-Assistant-1.3.320.apk.sha256
+          ls -lh TV-Assistant/TV-Assistant-1.3.320.apk
+          cat TV-Assistant/TV-Assistant-1.3.320.apk.sha256
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TV-Assistant-1.3.319
+          name: TV-Assistant-1.3.320
           path: |
-            TV-Assistant/TV-Assistant-1.3.319.apk
-            TV-Assistant/TV-Assistant-1.3.319.apk.sha256
+            TV-Assistant/TV-Assistant-1.3.320.apk
+            TV-Assistant/TV-Assistant-1.3.320.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -215,8 +218,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git lfs install
           git lfs track "TV-Assistant/*.apk"
-          git add .gitattributes TV-Assistant/TV-Assistant-1.3.319.apk \
-            TV-Assistant/TV-Assistant-1.3.319.apk.sha256
+          git add .gitattributes TV-Assistant/TV-Assistant-1.3.320.apk \
+            TV-Assistant/TV-Assistant-1.3.320.apk.sha256
           git diff --cached --stat
-          git commit -m "Add TV Assistant 1.3.319 with pre-Flutter crash diagnostics and unlimited slideshow photos"
+          git commit -m "Add TV Assistant 1.3.320 with pre-Flutter crash diagnostics and unlimited slideshow photos"
           git push origin "HEAD:$GITHUB_REF_NAME"
