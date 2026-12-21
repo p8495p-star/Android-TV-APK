@@ -109,7 +109,7 @@ jobs:
             | grep -F "versionName='1.3.308'"
           mkdir -p ../output
           cp "$APK" ../output/TVCleanzer-original-v1.3.308.apk
-          cp ../assets/launcher/tvcleanzer-launcher.apk ../output/TVCleanzer-Launcher-original.apk
+          cp assets/launcher/tvcleanzer-launcher.apk ../output/TVCleanzer-Launcher-original.apk
           cd ../output
           sha256sum *.apk > SHA256SUMS.txt
           ls -lh
