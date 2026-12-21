@@ -161,9 +161,9 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.311+335", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.312+336", "App version bump")
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.311';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.312';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -414,7 +414,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.311';" not in app_log_check:
+    if "const appVersion = '1.3.312';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -424,7 +424,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.311+335" not in version_check:
+    if "version: 1.3.312+336" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -685,7 +685,7 @@ class TvAssistantApplication : Application() {
             try {
                 val report = buildString {
                     appendLine("TV Assistant — необработанная ошибка Android")
-                    appendLine("Версия приложения: 1.3.311")
+                    appendLine("Версия приложения: 1.3.312")
                     appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                     appendLine("Поток: ${thread.name}")
@@ -736,7 +736,7 @@ class TvAssistantApplication : Application() {
                 .format(Date(lastExit.timestamp))
             val report = buildString {
                 appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
-                appendLine("Версия приложения: 1.3.311")
+                appendLine("Версия приложения: 1.3.312")
                 appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
                 appendLine("Время: $date")
@@ -822,6 +822,99 @@ class TvAssistantApplication : Application() {
     )
     activity_source = activity.read_text(encoding="utf-8")
     activity.write_text(activity_source, encoding="utf-8")
+
+
+    # A lightweight native launcher gate runs before Flutter. It can show the
+    # stored Android process-exit report even if Flutter fails during startup.
+    gate_source = r'''package com.p8495pstar.tvassistant
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.os.Bundle
+
+class CrashGateActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) routeToAppOrReport()
+    }
+
+    private fun routeToAppOrReport() {
+        val prefs = getSharedPreferences(TvAssistantApplication.PREFS_NAME, MODE_PRIVATE)
+        val report = prefs.getString(TvAssistantApplication.REPORT_KEY, null)
+            ?.takeIf { it.isNotBlank() }
+
+        if (report == null) {
+            openMainApp()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("TV Assistant: причина предыдущего вылета")
+            .setMessage(report)
+            .setPositiveButton("Скопировать и открыть") { _, _ ->
+                runCatching {
+                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("TV Assistant crash report", report))
+                }
+                clearReport(prefs)
+                openMainApp()
+            }
+            .setNeutralButton("Открыть приложение") { _, _ ->
+                clearReport(prefs)
+                openMainApp()
+            }
+            .setNegativeButton("Закрыть") { _, _ -> finish() }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    private fun clearReport(prefs: android.content.SharedPreferences) {
+        prefs.edit().remove(TvAssistantApplication.REPORT_KEY).apply()
+    }
+
+    private fun openMainApp() {
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
+    }
+}
+'''
+    gate_file = kotlin_dir / "CrashGateActivity.kt"
+    gate_file.write_text(gate_source, encoding="utf-8")
+
+    # Move the MAIN/LAUNCHER intent filter from FlutterActivity to the native gate.
+    launcher_filter = """            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+"""
+    replace_once(manifest_path, launcher_filter, "", "Move launcher intent filter from FlutterActivity")
+    manifest_source = manifest_path.read_text(encoding="utf-8")
+    gate_manifest = """        <activity
+            android:name=".CrashGateActivity"
+            android:exported="true"
+            android:label="TV Assistant"
+            android:theme="@style/LaunchTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+"""
+    service_marker = '        <service\n            android:name=".MirrorService"'
+    if manifest_source.count(service_marker) != 1:
+        raise RuntimeError("Could not locate the MirrorService manifest insertion point.")
+    manifest_source = manifest_source.replace(service_marker, gate_manifest + service_marker, 1)
+    manifest_path.write_text(manifest_source, encoding="utf-8")
+
+    if 'android:name=".CrashGateActivity"' not in manifest_source:
+        raise SystemExit("Native crash gate is not registered.")
+    if manifest_source.count('android.intent.action.MAIN') != 1 or manifest_source.count('android.intent.category.LAUNCHER') != 1:
+        raise SystemExit("Expected exactly one launcher intent filter after adding CrashGateActivity.")
+    if "class CrashGateActivity" not in gate_source or "openMainApp()" not in gate_source:
+        raise SystemExit("Native crash gate source is incomplete.")
 
     if 'android:name=".TvAssistantApplication"' not in manifest_source:
         raise SystemExit("Native Application class is not registered in AndroidManifest.xml.")
