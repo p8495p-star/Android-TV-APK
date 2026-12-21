@@ -175,7 +175,7 @@ def patch_slideshow_photo_cap() -> None:
         pubspec_source.rstrip()
         + "\n\ndependency_overrides:\n"
         + "  path_provider_android: 2.2.22\n"
-        + "  shared_preferences_android: 2.4.29\n",
+        + "  shared_preferences_android: 2.4.28\n",
         encoding="utf-8",
     )
     app_log = ROOT / "lib/services/app_log.dart"
