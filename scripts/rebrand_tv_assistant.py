@@ -161,9 +161,9 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 def patch_slideshow_photo_cap() -> None:
     """Remove the 30-photo cap on the phone and TV while retaining safe batching."""
     pubspec = ROOT / "pubspec.yaml"
-    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.310+334", "App version bump")
+    replace_once(pubspec, "version: 1.3.308+332", "version: 1.3.311+335", "App version bump")
     app_log = ROOT / "lib/services/app_log.dart"
-    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.310';", "In-app version constant")
+    replace_once(app_log, "const appVersion = '1.3.308';", "const appVersion = '1.3.311';", "In-app version constant")
 
     dart = ROOT / "lib/screens/launcher_edit_screen.dart"
     dart_source = dart.read_text(encoding="utf-8")
@@ -414,7 +414,7 @@ def patch_slideshow_photo_cap() -> None:
     receiver_check = receiver.read_text(encoding="utf-8")
     version_check = pubspec.read_text(encoding="utf-8")
     app_log_check = app_log.read_text(encoding="utf-8")
-    if "const appVersion = '1.3.310';" not in app_log_check:
+    if "const appVersion = '1.3.311';" not in app_log_check:
         raise SystemExit("Internal appVersion is not aligned with pubspec.")
     if "limit: 30" in dart_check or "picked.take(30)" in dart_check:
         raise SystemExit("Phone slideshow photo picker still contains a 30-item cap.")
@@ -424,7 +424,7 @@ def patch_slideshow_photo_cap() -> None:
         raise SystemExit("TV/USB slideshow import still contains a 30-photo cap.")
     if old_photo_help in dart_check or old_status_key in files_check:
         raise SystemExit("A slideshow label still advertises the 30-photo cap.")
-    if "version: 1.3.310+334" not in version_check:
+    if "version: 1.3.311+335" not in version_check:
         raise SystemExit("TV Assistant app version was not updated.")
     if "files = files.take(30).toList();" not in dart_check:
         raise SystemExit("The unrelated music playlist cap changed unexpectedly.")
@@ -656,6 +656,180 @@ class TvCleanzerApp'''
         "      title: 'TV Assistant',\n      navigatorKey: _appNavigatorKey,\n",
         "Application navigator key for crash dialogs",
     )
+
+
+    # A Flutter/Dart exception handler cannot catch a process death in Android
+    # startup or a native SIGSEGV. Install a native Application handler and read
+    # Android 11+ ApplicationExitInfo on the next launch.
+    kotlin_dir = ROOT / "android/app/src/main/kotlin/com/p8495pstar/tvassistant"
+    application_file = kotlin_dir / "TvAssistantApplication.kt"
+    application_source = r'''package com.p8495pstar.tvassistant
+
+import android.app.ActivityManager
+import android.app.Application
+import android.app.ApplicationExitInfo
+import android.os.Build
+import android.os.Process
+import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class TvAssistantApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        recordPreviousProcessExit()
+
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                val report = buildString {
+                    appendLine("TV Assistant — необработанная ошибка Android")
+                    appendLine("Версия приложения: 1.3.311")
+                    appendLine("Устройство: \${Build.MANUFACTURER} \${Build.MODEL}")
+                    appendLine("Android: \${Build.VERSION.RELEASE} (SDK \${Build.VERSION.SDK_INT})")
+                    appendLine("Поток: \${thread.name}")
+                    appendLine()
+                    append(Log.getStackTraceString(error))
+                }.take(MAX_REPORT_LENGTH)
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(REPORT_KEY, report)
+                    .commit()
+            } catch (_: Throwable) {
+                // Never let diagnostics replace the original crash.
+            }
+
+            if (previousHandler != null) {
+                previousHandler.uncaughtException(thread, error)
+            } else {
+                Process.killProcess(Process.myPid())
+            }
+        }
+    }
+
+    private fun recordPreviousProcessExit() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val manager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val lastExit = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
+                .maxByOrNull { it.timestamp } ?: return
+
+            val reason = when (lastExit.reason) {
+                ApplicationExitInfo.REASON_CRASH -> "Java/Kotlin crash"
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> "Нативный сбой (SIGSEGV/SIGABRT и т.п.)"
+                ApplicationExitInfo.REASON_ANR -> "ANR: приложение не отвечало"
+                ApplicationExitInfo.REASON_LOW_MEMORY -> "Android завершил процесс из-за нехватки памяти"
+                ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Ошибка инициализации процесса"
+                ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "Завершился зависимый системный процесс"
+                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Превышено потребление системных ресурсов"
+                else -> return
+            }
+
+            val trace = try {
+                lastExit.traceInputStream?.bufferedReader()?.use { it.readText().take(12000) }
+            } catch (e: Exception) {
+                "Не удалось получить системный trace: $e"
+            }
+
+            val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(Date(lastExit.timestamp))
+            val report = buildString {
+                appendLine("TV Assistant — Android зарегистрировал завершение предыдущего процесса")
+                appendLine("Версия приложения: 1.3.311")
+                appendLine("Устройство: \${Build.MANUFACTURER} \${Build.MODEL}")
+                appendLine("Android: \${Build.VERSION.RELEASE} (SDK \${Build.VERSION.SDK_INT})")
+                appendLine("Время: $date")
+                appendLine("Причина: $reason (код \${lastExit.reason})")
+                appendLine("Статус: \${lastExit.status}")
+                appendLine("Описание Android: \${lastExit.description ?: "нет"}")
+                appendLine("Память RSS: \${lastExit.rss} байт")
+                if (!trace.isNullOrBlank()) {
+                    appendLine()
+                    appendLine("Системный trace:")
+                    appendLine(trace)
+                }
+            }.take(MAX_REPORT_LENGTH)
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(REPORT_KEY, report)
+                .apply()
+        } catch (e: Exception) {
+            Log.e("TVAssistantCrash", "Cannot read ApplicationExitInfo", e)
+        }
+    }
+
+    companion object {
+        const val PREFS_NAME = "tv_assistant_crash_report"
+        const val REPORT_KEY = "last_report"
+        const val MAX_REPORT_LENGTH = 18000
+    }
+}
+'''
+    application_file.write_text(application_source, encoding="utf-8")
+
+    manifest_path = ROOT / "android/app/src/main/AndroidManifest.xml"
+    replace_once(
+        manifest_path,
+        'android:name="\${applicationName}"',
+        'android:name=".TvAssistantApplication"',
+        "Native crash-reporting Application class",
+    )
+    manifest_source = manifest_path.read_text(encoding="utf-8")
+
+    activity = kotlin_dir / "MainActivity.kt"
+    activity_source = activity.read_text(encoding="utf-8")
+    activity_source = activity_source.replace(
+        "import android.app.Activity\n",
+        "import android.app.Activity\nimport android.app.AlertDialog\nimport android.content.ClipData\nimport android.content.ClipboardManager\n",
+        1,
+    )
+    activity_block = r'''class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // The previous process may have died before Flutter could display its own dialog.
+        window.decorView.post { showPreviousCrashIfAny() }
+    }
+
+    private fun showPreviousCrashIfAny() {
+        val prefs = getSharedPreferences(TvAssistantApplication.PREFS_NAME, MODE_PRIVATE)
+        val report = prefs.getString(TvAssistantApplication.REPORT_KEY, null)
+            ?.takeIf { it.isNotBlank() } ?: return
+
+        AlertDialog.Builder(this)
+            .setTitle("Диагностика вылета TV Assistant")
+            .setMessage(report)
+            .setPositiveButton("Копировать") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("TV Assistant crash report", report))
+            }
+            .setNeutralButton("Очистить") { _, _ ->
+                prefs.edit().remove(TvAssistantApplication.REPORT_KEY).apply()
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    companion object {'''
+    if "showPreviousCrashIfAny" in activity_source:
+        raise RuntimeError("Native crash dialog is already present in MainActivity.")
+    activity_source = rep(
+        activity_source,
+        "class MainActivity : FlutterActivity() {\n    companion object {",
+        activity_block,
+        "Native crash dialog injection",
+    )
+    activity.write_text(activity_source, encoding="utf-8")
+
+    if 'android:name=".TvAssistantApplication"' not in manifest_source:
+        raise SystemExit("Native Application class is not registered in AndroidManifest.xml.")
+    for token in ("REASON_CRASH_NATIVE", "getHistoricalProcessExitReasons", "setDefaultUncaughtExceptionHandler"):
+        if token not in application_source:
+            raise SystemExit(f"Native crash handler missing: {token}")
+    for token in ("showPreviousCrashIfAny", "Диагностика вылета TV Assistant", "Копировать"):
+        if token not in activity_source:
+            raise SystemExit(f"Native crash dialog missing: {token}")
+    print("Native Android crash diagnostics installed: uncaught exceptions + ApplicationExitInfo (Java, native crash, ANR, memory kill) + next-launch dialog.")
 
     check = dart.read_text(encoding="utf-8")
     required = [
