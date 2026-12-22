@@ -18,6 +18,15 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
         raise SystemExit(f"{label}: expected one anchor, found {count} in {path}")
     path.write_text(text.replace(old, new), encoding="utf-8")
 
+def ensure_insert(path: Path, marker: str, old: str, new: str, label: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    if marker in text:
+        return
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one anchor, found {count} in {path}")
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
 
 # The radio preference is provided by the TV radio patcher. Verify that we are
 # patching the expected launcher generation before exposing it in the phone app.
@@ -103,14 +112,16 @@ replace_once(
 
 # The in-app demo TV must round-trip the setting just like a real StateProvider.
 demo = ROOT / "lib/services/demo_tv.dart"
-replace_once(
+ensure_insert(
     demo,
+    "'frameRadio': s.look['frameRadio']",
     "'music': s.music, ...s.look};",
     "'music': s.music, 'frameRadio': s.look['frameRadio'] ?? '1', ...s.look};",
     "Expose demo frameRadio state",
 )
-replace_once(
+ensure_insert(
     demo,
+    "frameMusic|frameRadio|",
     "photoSec|homePhotos|frameMusic|liveWallOn|",
     "photoSec|homePhotos|frameMusic|frameRadio|liveWallOn|",
     "Parse frameRadio broadcast in Demo TV",
@@ -143,12 +154,12 @@ for source, english in new_strings:
 keys_path.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 subprocess.run([sys.executable, str(ROOT / "tools/l10n/gen.py")], cwd=ROOT, check=True)
-radio_file = launcher / "FrameRadio.java"
+radio_files = list((ROOT / "launcher/src").rglob("FrameRadio.java"))
 photo_frame = (launcher / "PhotoFrame.java").read_text(encoding="utf-8")
 frame_activity = (launcher / "FrameActivity.java").read_text(encoding="utf-8")
 settings_activity = (launcher / "SettingsActivity.java").read_text(encoding="utf-8")
 manifest = (ROOT / "launcher/AndroidManifest.xml").read_text(encoding="utf-8")
-if not radio_file.is_file() or "new FrameRadio(ctx, prefs, handler, radioLabel)" not in photo_frame:
+if len(radio_files) != 1 or "new FrameRadio(ctx, prefs, handler, radioLabel)" not in photo_frame:
     raise SystemExit("FrameRadio is not wired into PhotoFrame.")
 if "KEYCODE_DPAD_UP" not in frame_activity or "KEYCODE_DPAD_DOWN" not in frame_activity:
     raise SystemExit("TV remote up/down station switching is missing.")
