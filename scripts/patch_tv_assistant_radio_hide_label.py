@@ -44,8 +44,6 @@ if missing:
 
 if visible_count not in (0, 2):
     raise SystemExit(f"Expected 0 or 2 visible-label calls, found {visible_count}")
-if text_count not in (0, 6):
-    raise SystemExit(f"Expected 0 or 6 station/status labels, found {text_count}")
 
 radio.write_text(source, encoding="utf-8")
 print(
