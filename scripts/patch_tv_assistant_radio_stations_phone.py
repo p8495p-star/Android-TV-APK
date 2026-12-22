@@ -248,6 +248,7 @@ keys=json.loads(keys_path.read_text(encoding="utf-8"))
 langs=json.loads((ROOT/"tools/l10n/langs.json").read_text(encoding="utf-8"))
 new_keys=[
  "Радиостанции","Поиск станции","Новая радиостанция","Название","Ссылка на поток HTTP/HTTPS",
+ "Обновите лаунчер на телевизоре до версии 2.91, чтобы управлять списком станций.",
  "Моя станция","Удалить из списка","Радиостанции сохранены",
  "Не удалось сохранить список: {0}",
  "Проверьте название и ссылку HTTP/HTTPS на аудиопоток.",
@@ -258,6 +259,7 @@ if added:
  expected=len(keys)
  english={
   "Радиостанции":"Radio stations","Поиск станции":"Search stations","Новая радиостанция":"New radio station",
+  "Обновите лаунчер на телевизоре до версии 2.91, чтобы управлять списком станций.":"Update the TV launcher to version 2.91 to manage stations.",
   "Название":"Name","Ссылка на поток HTTP/HTTPS":"HTTP/HTTPS stream URL","Моя станция":"My station",
   "Удалить из списка":"Remove from list","Радиостанции сохранены":"Radio stations saved",
   "Не удалось сохранить список: {0}":"Could not save list: {0}",
