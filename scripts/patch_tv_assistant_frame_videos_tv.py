@@ -456,11 +456,9 @@ once(dream, "import android.service.dreams.DreamService;\n",
      "import android.service.dreams.DreamService;\n", "Keep DreamService import without unsupported callback types")
 once(dream, "        setInteractive(false);\n", "        setInteractive(true);\n", "Enable TV remote input")
 once(dream,
-'''        android.view.View root = frame.build();
-        setScreenBright(!frame.clockOnly());
-        setContentView(root);
+'''        setContentView(root);
 ''',
-'''        android.view.View root = frame.build();
+'''        setContentView(root);
         root.setFocusable(true);
         root.setFocusableInTouchMode(true);
         root.setOnKeyListener((view, keyCode, event) -> {
@@ -478,8 +476,6 @@ once(dream,
             }
             return arrow;
         });
-        setScreenBright(!frame.clockOnly());
-        setContentView(root);
         root.requestFocus();
 ''', "Route screen saver remote input through its focused root view")
 activity = L / "FrameActivity.java"
