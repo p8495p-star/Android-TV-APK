@@ -230,7 +230,7 @@ def main() -> None:
     # A distinct version is required: v2.87 also existed in the unpatched upstream build.
     # The phone updates the TV launcher only when installed versionCode < bundledLauncherVersion.
     manifest, code_count = re.subn(r'android:versionCode="287"', 'android:versionCode="288"', manifest, count=1)
-    manifest, name_count = re.subn(r'android:versionName="2\\.87"', 'android:versionName="2.88"', manifest, count=1)
+    manifest, name_count = re.subn(r'android:versionName="2\.87"', 'android:versionName="2.88"', manifest, count=1)
     if code_count != 1 or name_count != 1:
         raise SystemExit("Could not bump the bundled TV launcher to the distinct 2.88 release.")
     (ROOT / "launcher" / "AndroidManifest.xml").write_text(manifest, encoding="utf-8")
