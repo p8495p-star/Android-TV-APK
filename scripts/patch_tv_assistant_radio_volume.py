@@ -134,6 +134,7 @@ once(
 )
 
 screen = ROOT / "lib/screens/launcher_edit_screen.dart"
+once(screen, "import 'photo_frame_edit_screen.dart';\n", "import 'photo_frame_edit_screen.dart';\nimport 'frame_radio_stations_screen.dart';\n", "Import station manager screen")
 radio_method = r'''  /// Internet radio in the TV photo frame; the launcher owns playback and station state.
   List<Widget> _radioBlock(LauncherState st, bool busy) {
     final enabled = st.settings['frameRadio'] != '0';
@@ -184,9 +185,25 @@ radio_method = r'''  /// Internet radio in the TV photo frame; the launcher owns
             },
           ),
         ),
+        const Gap(8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.radio_outlined, size: 18),
+          label: Text(tr('Радиостанции')),
+          onPressed: busy ? null : _openRadioStations,
+        ),
       ],
     ];
   }'''
+const openMethod = r'''  Future<void> _openRadioStations() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => FrameRadioStationsScreen(tv: widget.tv)),
+    );
+    if (mounted) await _load();
+  }
+
+'''
+once(screen, "  Future<void> _addMusic() async {\n", openMethod + "  Future<void> _addMusic() async {\n", "Add station manager navigation")
+
 replace_method(
     screen,
     "  List<Widget> _radioBlock(LauncherState st, bool busy) {\n",
