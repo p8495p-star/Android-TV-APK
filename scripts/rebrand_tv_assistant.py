@@ -178,6 +178,29 @@ def main() -> None:
             path.write_text(new, encoding="utf-8")
             changed += 1
 
+    # The supporter service is shared with the upstream account system. Its appId is a
+    # server-side token namespace, not the Android package or the visible product name.
+    supporter = ROOT / "lib" / "services" / "supporter.dart"
+    supporter_text = supporter.read_text(encoding="utf-8")
+    supporter_text, app_id_count = re.subn(
+        r"(?m)^  static const appId = 'tvassistant';$",
+        "  static const appId = 'tvcleanzer';",
+        supporter_text,
+    )
+    if app_id_count != 1:
+        raise SystemExit("Could not preserve the supporter service appId contract.")
+    supporter.write_text(supporter_text, encoding="utf-8")
+
+    # DemoAdbClient reports its HomeKey service by component/package, not by the visible label.
+    # This keeps its response compatible with the rebranded _homeKeyBound package check.
+    demo_tv = ROOT / "lib" / "services" / "demo_tv.dart"
+    demo_text = demo_tv.read_text(encoding="utf-8")
+    old_service_label = "Service[label=TV Assistant: кнопка Домой]"
+    new_service_component = "Service[component=com.p8495pstar.tvassistant.launcher/.HomeKeyService]"
+    if old_service_label not in demo_text:
+        raise SystemExit("Demo TV HomeKey service label anchor was not found.")
+    demo_tv.write_text(demo_text.replace(old_service_label, new_service_component), encoding="utf-8")
+
     # Rename source paths and filenames, deepest-first.
     for path in sorted(ROOT.rglob("*"), key=lambda p: len(p.parts), reverse=True):
         if path == ROOT:
