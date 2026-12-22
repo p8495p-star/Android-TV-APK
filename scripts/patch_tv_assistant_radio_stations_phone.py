@@ -238,4 +238,34 @@ if "validFrameRadioUrl" not in s:
 """
     if s.count(marker)!=1:raise SystemExit("Test main marker changed")
     test.write_text(s.replace(marker,block,1),encoding="utf-8")
+# Register UI strings in the same source table used by the app's localization generator.
+keys_path=ROOT/"tools/l10n/keys.json"
+keys=json.loads(keys_path.read_text(encoding="utf-8"))
+langs=json.loads((ROOT/"tools/l10n/langs.json").read_text(encoding="utf-8"))
+new_keys=[
+ "Радиостанции","Поиск станции","Новая радиостанция","Название","Ссылка на поток HTTP/HTTPS",
+ "Моя станция","Удалить из списка","Радиостанции сохранены",
+ "Не удалось сохранить список: {0}",
+ "Проверьте название и ссылку HTTP/HTTPS на аудиопоток.",
+ "Эта станция уже есть в списке.","Станции не найдены"
+]
+added=[x for x in new_keys if x not in keys]
+if added:
+ expected=len(keys)
+ english={
+  "Радиостанции":"Radio stations","Поиск станции":"Search stations","Новая радиостанция":"New radio station",
+  "Название":"Name","Ссылка на поток HTTP/HTTPS":"HTTP/HTTPS stream URL","Моя станция":"My station",
+  "Удалить из списка":"Remove from list","Радиостанции сохранены":"Radio stations saved",
+  "Не удалось сохранить список: {0}":"Could not save list: {0}",
+  "Проверьте название и ссылку HTTP/HTTPS на аудиопоток.":"Check the name and HTTP/HTTPS audio stream URL.",
+  "Эта станция уже есть в списке.":"This station is already in the list.","Станции не найдены":"No stations found"
+ }
+ for lang in langs:
+  p=ROOT/f"tools/l10n/tr_{lang}.json"; vals=json.loads(p.read_text(encoding="utf-8"))
+  if len(vals)!=expected: raise SystemExit(f"{p.name}: expected {expected} translations, found {len(vals)}")
+  vals.extend([english[x] if lang=="en" else "" for x in added])
+  p.write_text(json.dumps(vals,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+ keys.extend(added);keys_path.write_text(json.dumps(keys,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+import subprocess
+subprocess.run([sys.executable,str(ROOT/"tools/l10n/gen.py")],cwd=ROOT,check=True)
 print("Phone: station search, selection, custom add and delete/hide flows are installed.")
