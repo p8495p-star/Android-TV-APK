@@ -143,4 +143,54 @@ for source, english in new_strings:
 keys_path.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 subprocess.run([sys.executable, str(ROOT / "tools/l10n/gen.py")], cwd=ROOT, check=True)
+radio_file = launcher / "FrameRadio.java"
+photo_frame = (launcher / "PhotoFrame.java").read_text(encoding="utf-8")
+frame_activity = (launcher / "FrameActivity.java").read_text(encoding="utf-8")
+settings_activity = (launcher / "SettingsActivity.java").read_text(encoding="utf-8")
+manifest = (ROOT / "launcher/AndroidManifest.xml").read_text(encoding="utf-8")
+if not radio_file.is_file() or "new FrameRadio(ctx, prefs, handler, radioLabel)" not in photo_frame:
+    raise SystemExit("FrameRadio is not wired into PhotoFrame.")
+if "KEYCODE_DPAD_UP" not in frame_activity or "KEYCODE_DPAD_DOWN" not in frame_activity:
+    raise SystemExit("TV remote up/down station switching is missing.")
+if "Интернет-радио в заставке" not in settings_activity:
+    raise SystemExit("The TV launcher radio setting is missing.")
+if "android.permission.INTERNET" not in manifest:
+    raise SystemExit("The TV launcher manifest has no INTERNET permission.")
+
+test_path = ROOT / "test/launcher_radio_test.dart"
+test_source = """import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tvcleanzer/services/adb_package_manager.dart';
+import 'package:tvcleanzer/services/demo_tv.dart';
+
+void main() {
+  test('phone radio switch is stored on the TV and read back', () async {
+    DemoTv.reset();
+    final api = AdbPackageManager();
+    final tv = DemoTv.device();
+    final bind = await api.installLauncher(tv, Uint8List(100), 'neon');
+    expect(bind, LauncherBind.role);
+    expect(await api.launcherVersion(tv), AdbPackageManager.bundledLauncherVersion);
+
+    var state = await api.launcherState(tv);
+    expect(state.settings['frameRadio'], '1');
+
+    await api.setFrameRadio(tv, false);
+    state = await api.launcherState(tv);
+    expect(state.settings['frameRadio'], '0');
+
+    await api.setFrameRadio(tv, true);
+    state = await api.launcherState(tv);
+    expect(state.settings['frameRadio'], '1');
+  });
+}
+"""
+if test_path.exists():
+    existing = test_path.read_text(encoding="utf-8")
+    if existing != test_source:
+        raise SystemExit("test/launcher_radio_test.dart already exists with different content")
+else:
+    test_path.write_text(test_source, encoding="utf-8")
+
 print("Phone-side internet-radio switch added; TV state and ADB command are wired.")
