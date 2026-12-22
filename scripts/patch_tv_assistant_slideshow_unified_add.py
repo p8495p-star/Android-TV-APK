@@ -240,11 +240,22 @@ replace_between(
     "Replace choice sheet with mixed media picker",
 )
 
-# Existing localized label is already part of the 1.3.330 source. Regenerate after verifying it.
+# Add the combined-action label to the localization source of truth when it is absent.
 keys_path = ROOT / "tools/l10n/keys.json"
 keys = json.loads(keys_path.read_text(encoding="utf-8"))
-if "Добавить фото и видео" not in keys:
-    raise SystemExit("Missing combined slideshow button translation key.")
+key = "Добавить фото и видео"
+if key not in keys:
+    langs = json.loads((ROOT / "tools/l10n/langs.json").read_text(encoding="utf-8"))
+    expected = len(keys)
+    for lang in langs:
+        path = ROOT / f"tools/l10n/tr_{lang}.json"
+        values = json.loads(path.read_text(encoding="utf-8"))
+        if len(values) != expected:
+            raise SystemExit(f"{path.name}: expected {expected} translations, found {len(values)}")
+        values.append("Add photos and videos" if lang == "en" else "")
+        path.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    keys.append(key)
+    keys_path.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
 
 subprocess.run([sys.executable, str(ROOT / "tools/l10n/gen.py")], cwd=ROOT, check=True)
 
