@@ -93,11 +93,11 @@ jobs:
           python3 scripts/patch_tv_assistant_radio.py "$GITHUB_WORKSPACE/source"
           grep -F 'version: 1.3.323+350' source/pubspec.yaml
           echo "Launcher raw resources after radio patch:"
-          find source/launcher/res/raw -maxdepth 1 -type f -printf '%f (%s bytes)\\n' | sort
+          find source/launcher/res/raw -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort
           RADIO_RESOURCE="$(find source/launcher/res/raw -maxdepth 1 -type f -name '*.gz' -print -quit)"
           if [ -z "$RADIO_RESOURCE" ]; then
             echo "Radio gzip resource was not generated in launcher/res/raw."
-            find source/launcher -type f \\( -iname '*radio*' -o -iname '*.gz' \\) -print
+            find source/launcher -type f \( -iname '*radio*' -o -iname '*.gz' \) -print
             exit 1
           fi
           gzip -t "$RADIO_RESOURCE"
