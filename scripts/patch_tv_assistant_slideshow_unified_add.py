@@ -53,7 +53,6 @@ elif "onPressed: busy ? null : _addFrameVideos" in source:
 method = r'''  Future<void> _addSlideshowMedia() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.card,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
