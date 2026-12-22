@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 import subprocess
+import re
 from pathlib import Path
 
 ROOT = Path(sys.argv[1]).resolve()
@@ -32,13 +33,27 @@ def replace_between(path: Path, start: str, end: str, replacement: str, label: s
     path.write_text(text[:a] + replacement.rstrip() + "\n\n" + text[b:], encoding="utf-8")
 
 
-# Keep one visible button, but its tap now opens the platform's mixed-media gallery directly.
-once(
-    screen,
-    "              label: Text(tr('Добавить фото')),\n              onPressed: busy ? null : _addPhotos,",
-    "              label: Text(tr('Добавить фото и видео')),\n              onPressed: busy ? null : _addSlideshowMedia,",
-    "Use one mixed-media add button",
+# Bind by the callback rather than the surrounding Row layout: the video patch may
+# change that layout while keeping the same photo-add callback.
+source = screen.read_text(encoding="utf-8")
+source, callback_count = re.subn(
+    r"(?m)^([ \\t]*)onPressed:\\s*busy\\s*\\?\\s*null\\s*:\\s*_addPhotos,\\s*$",
+    r"\\1onPressed: busy ? null : _addSlideshowMedia,",
+    source,
+    count=1,
 )
+if callback_count == 0 and "_addSlideshowMedia" not in source:
+    raise SystemExit("Cannot find the photo-add callback to bind to the mixed-media picker.")
+if "Добавить фото и видео" not in source:
+    source, label_count = re.subn(
+        r"(?m)^([ \\t]*)label:\\s*Text\\(tr\\('Добавить фото'\\)\\),\\s*$",
+        r"\\1label: Text(tr('Добавить фото и видео')),",
+        source,
+        count=1,
+    )
+    if label_count == 0:
+        raise SystemExit("Cannot find the photo button label to rename for mixed-media selection.")
+screen.write_text(source, encoding="utf-8")
 
 source = screen.read_text(encoding="utf-8")
 video_button = """        const Gap(8),
