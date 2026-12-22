@@ -26,11 +26,20 @@ def replace_between(path: Path, start: str, end: str, replacement: str, label: s
     text = path.read_text(encoding="utf-8")
     if replacement.strip() in text:
         return
-    if text.count(start) != 1 or text.count(end) != 1:
-        raise SystemExit(f"{label}: expected unique method anchors in {path}")
-    a = text.index(start)
-    b = text.index(end, a + len(start))
-    path.write_text(text[:a] + replacement.rstrip() + "\n\n" + text[b:], encoding="utf-8")
+    a = text.find(start)
+    if a >= 0:
+        # Replace an existing implementation, even if other call sites mention the same method.
+        b = text.find(end, a + len(start))
+        if b < 0:
+            raise SystemExit(f"{label}: cannot find the end of the existing method in {path}")
+        updated = text[:a] + replacement.rstrip() + "\n\n" + text[b:]
+    else:
+        # First installation: insert the combined picker immediately before the video uploader.
+        b = text.find(end)
+        if b < 0:
+            raise SystemExit(f"{label}: cannot find the video uploader insertion point in {path}")
+        updated = text[:b] + replacement.rstrip() + "\n\n" + text[b:]
+    path.write_text(updated, encoding="utf-8")
 
 
 # Bind by the callback rather than the surrounding Row layout: the video patch may
