@@ -16,7 +16,7 @@ api=r'''  Future<FrameRadioSnapshot> frameRadioSnapshot(TvDevice device) async {
       final settings=await adb.shell('content query --uri content://$launcherPkg.state/settings');
       final rows=await adb.shell('content query --uri content://$launcherPkg.state/radioStations');
       final values=<String,String>{};
-      for(final m in RegExp(r'key=(\\w+), value=(.*)$',multiLine:true).allMatches(settings)){
+      for(final m in RegExp(r'key=(\w+), value=(.*)$',multiLine:true).allMatches(settings)){
         values[m.group(1)!]=m.group(2)!.trim();
       }
       Map<String,dynamic> catalog={'custom':<dynamic>[],'hidden':<dynamic>[]};
@@ -29,7 +29,7 @@ api=r'''  Future<FrameRadioSnapshot> frameRadioSnapshot(TvDevice device) async {
       }
       String decoded(String value){try{return Uri.decodeComponent(value);}catch(_){return value;}}
       final stations=<FrameRadioStation>[];
-      final pattern=RegExp(r'index=(\\d+), name=([^,]+), url=([^,]+), custom=(\\d+)');
+      final pattern=RegExp(r'index=(\d+), name=([^,]+), url=([^,]+), custom=(\d+)');
       for(final m in pattern.allMatches(rows)){
         stations.add(FrameRadioStation(index:int.parse(m.group(1)!),
           name:decoded(m.group(2)!),url:decoded(m.group(3)!),custom:m.group(4)=='1'));
@@ -50,7 +50,7 @@ api=r'''  Future<FrameRadioSnapshot> frameRadioSnapshot(TvDevice device) async {
     final text=value.trim();
     final uri=Uri.tryParse(text);
     return uri!=null&&(uri.scheme=='http'||uri.scheme=='https')&&uri.host.isNotEmpty
-        &&text.length<=2048&&!text.contains(RegExp(r'\\s'));
+        &&text.length<=2048&&!text.contains(RegExp(r'\s'));
   }
 
 '''
