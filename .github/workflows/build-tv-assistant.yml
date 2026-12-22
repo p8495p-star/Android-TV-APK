@@ -26,7 +26,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: tv-assistant-${{ github.ref }}
+  group: tv-assistant-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
