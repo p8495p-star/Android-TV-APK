@@ -96,7 +96,7 @@ jobs:
           import re
           from pathlib import Path
           pub = Path("source/pubspec.yaml").read_text(encoding="utf-8")
-          match = re.search(r"(?m)^version:\\s*([0-9.]+)\\+\\d+\\s*$", pub)
+          match = re.search(r"(?m)^version:\s*([0-9.]+)\+\d+\s*$", pub)
           if not match:
               raise SystemExit("Cannot read app version from pubspec.yaml")
           version = match.group(1)
