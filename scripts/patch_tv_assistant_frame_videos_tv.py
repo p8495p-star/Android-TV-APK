@@ -434,22 +434,21 @@ method(photo, "    private void showNext() {\n", "    void stop() {\n", media_me
        ("photos.get(index % photos.size())", "Photos.load(ctx, f)", "zoomMs = prefs.photoSec() * 1000L + FADE_MS"),
        "Replace image-only playback with mixed media")
 once(photo,
+'''        handler.removeCallbacksAndMessages(null);
+        stopMusic();
+''',
+'''        handler.removeCallbacksAndMessages(null);
+        stopVideo();
+        stopMusic();
+''', "Stop video decoder when frame stops")
+once(photo,
 '''    void stop() {
         started = false;
-        handler.removeCallbacksAndMessages(null);
-        stopMusic();
-        if (live != null) live.stop(); // the decoder goes back to whatever plays next
-    }
 ''',
 '''    void stop() {
         started = false;
         mediaGeneration++;
-        handler.removeCallbacksAndMessages(null);
-        stopVideo();
-        stopMusic();
-        if (live != null) live.stop(); // the decoder goes back to whatever plays next
-    }
-''', "Stop video decoder when frame stops")
+''', "Invalidate video callbacks when frame stops")
 
 # Screensaver: interactive only for left/right; all other remote keys preserve dismissal.
 dream = L / "PhotoDream.java"
