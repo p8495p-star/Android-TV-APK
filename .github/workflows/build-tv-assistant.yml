@@ -155,6 +155,55 @@ jobs:
           flutter analyze lib test --no-pub --no-fatal-infos --no-fatal-warnings
           flutter test --no-pub
 
+      - name: Exclude test-only integration_test from release plugin graph
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          pubspec = Path("pubspec.yaml")
+          text = pubspec.read_text(encoding="utf-8")
+          text, removed = re.subn(
+              r"(?m)^  integration_test:\n    sdk: flutter\n",
+              "",
+              text,
+              count=1,
+          )
+          if removed != 1:
+              raise SystemExit("Expected one dev-only integration_test dependency.")
+          pubspec.write_text(text, encoding="utf-8")
+
+          registrant = Path("android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
+          if registrant.exists():
+              source = registrant.read_text(encoding="utf-8")
+              source, count = re.subn(
+                  r"(?m)^\\s*flutterEngine\\.getPlugins\\(\\)\\.add\\(new dev\\.flutter\\.plugins\\.integration_test\\.IntegrationTestPlugin\\(\\)\\);\\s*\\n?",
+                  "",
+                  source,
+              )
+              if count:
+                  registrant.write_text(source, encoding="utf-8")
+
+          print("Removed integration_test only from the release build dependency graph.")
+          PY
+          flutter pub get
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          metadata = json.loads(Path(".flutter-plugins-dependencies").read_text(encoding="utf-8"))
+          android = metadata.get("plugins", {}).get("android", [])
+          names = [plugin.get("name") for plugin in android]
+          if "integration_test" in names:
+              raise SystemExit("integration_test is still in the Android release plugin graph.")
+          registrant = Path("android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
+          if registrant.exists() and "IntegrationTestPlugin" in registrant.read_text(encoding="utf-8"):
+              raise SystemExit("GeneratedPluginRegistrant still references IntegrationTestPlugin.")
+          print("Verified: no integration_test Android plugin in the release build.")
+          PY
+
       - name: Build and verify TV Assistant APK
         working-directory: source
         run: |
