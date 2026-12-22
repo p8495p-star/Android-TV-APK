@@ -194,7 +194,7 @@ radio_method = r'''  /// Internet radio in the TV photo frame; the launcher owns
       ],
     ];
   }'''
-const openMethod = r'''  Future<void> _openRadioStations() async {
+open_method = r'''  Future<void> _openRadioStations() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => FrameRadioStationsScreen(tv: widget.tv)),
     );
@@ -202,7 +202,7 @@ const openMethod = r'''  Future<void> _openRadioStations() async {
   }
 
 '''
-once(screen, "  Future<void> _addMusic() async {\n", openMethod + "  Future<void> _addMusic() async {\n", "Add station manager navigation")
+once(screen, "  Future<void> _addMusic() async {\n", open_method + "  Future<void> _addMusic() async {\n", "Add station manager navigation")
 
 replace_method(
     screen,
