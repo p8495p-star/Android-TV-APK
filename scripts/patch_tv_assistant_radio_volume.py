@@ -202,8 +202,6 @@ open_method = r'''  Future<void> _openRadioStations() async {
   }
 
 '''
-once(screen, "  Future<void> _addMusic() async {\n", open_method + "  Future<void> _addMusic() async {\n", "Add station manager navigation")
-
 replace_method(
     screen,
     "  List<Widget> _radioBlock(LauncherState st, bool busy) {\n",
@@ -211,6 +209,7 @@ replace_method(
     radio_method,
     "Replace radio settings block with volume selector",
 )
+once(screen, "  Future<void> _addMusic() async {\n", open_method + "  Future<void> _addMusic() async {\n", "Add station manager navigation")
 
 # Demo TV mirrors the real provider so integration tests cover read/write round trips.
 demo = ROOT / "lib/services/demo_tv.dart"
