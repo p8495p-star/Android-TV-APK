@@ -132,7 +132,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+          flutter analyze lib test --no-pub --no-fatal-infos --no-fatal-warnings
           flutter test --no-pub
 
       - name: Build and verify TV Assistant APK
