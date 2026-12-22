@@ -159,7 +159,7 @@ manifest=ROOT/"launcher/AndroidManifest.xml"
 once(manifest,'android:versionCode="290"','android:versionCode="291"',"Launcher code 291")
 once(manifest,'android:versionName="2.90"','android:versionName="2.91"',"Launcher version 2.91")
 manager=ROOT/"lib/services/adb_package_manager.dart"
-once(manager,"  static const bundledLauncherVersion = 290;\n","  static const bundledLauncherVersion = 291;\n","Require launcher 2.91")
+once(manager,"  static const bundledLauncherVersion = 290;\n","  static const bundledLauncherVersion = 291;\n  static const radioStationsLauncherVersion = 291;\n","Require launcher 2.91")
 checks=[
 "RadioCatalog.load(context)" in radio.read_text(encoding="utf-8"),
 "applyActiveStationIndex" in radio.read_text(encoding="utf-8"),
@@ -167,6 +167,6 @@ checks=[
 "RadioCatalog.encoded(getContext())" in state.read_text(encoding="utf-8"),
 "RadioCatalog.saveEncoded(context" in receiver.read_text(encoding="utf-8"),
 'android:versionName="2.91"' in manifest.read_text(encoding="utf-8"),
-"bundledLauncherVersion = 291" in manager.read_text(encoding="utf-8")]
+"bundledLauncherVersion = 291" in manager.read_text(encoding="utf-8"),\n"radio management min version": "radioStationsLauncherVersion = 291" in manager.read_text(encoding="utf-8"),\n"radio remains compatible with 2.90": "frameRadioLauncherVersion = 290" in manager.read_text(encoding="utf-8")]
 if not all(checks): raise SystemExit("TV station catalog wiring validation failed")
 print("TV: built-in and custom stations, hide list, provider and immediate station selection are wired.")
