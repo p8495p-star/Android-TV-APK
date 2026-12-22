@@ -32,10 +32,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      TV_ASSISTANT_APP_KEYSTORE_BASE64: ${{ secrets.TV_ASSISTANT_APP_KEYSTORE_BASE64 }}
-      TV_ASSISTANT_APP_KEYSTORE_PASSWORD: ${{ secrets.TV_ASSISTANT_APP_KEYSTORE_PASSWORD }}
-      TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64: ${{ secrets.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 }}
-      TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD: ${{ secrets.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD }}
+      TV_ASSISTANT_SIGNING_BUNDLE_B64: ${{ secrets.TV_ASSISTANT_SIGNING_BUNDLE_B64 }}
     steps:
       - name: Checkout target repository
         uses: actions/checkout@v4
@@ -177,29 +174,44 @@ jobs:
 
 
       - name: Configure permanent Android signing keys
-        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD != ''
+        if: env.TV_ASSISTANT_SIGNING_BUNDLE_B64 != ''
         working-directory: source
         run: |
           set -euo pipefail
-          mkdir -p android launcher/signing
-          printf '%s' "$TV_ASSISTANT_APP_KEYSTORE_BASE64" | base64 --decode > android/tvassistant-upload.jks
-          printf '%s' "$TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64" | base64 --decode > launcher/signing/launcher.jks
+          SIGNING_DIR="$RUNNER_TEMP/tv-assistant-signing"
+          mkdir -p "$SIGNING_DIR" android launcher/signing
+          printf '%s' "$TV_ASSISTANT_SIGNING_BUNDLE_B64" | base64 --decode > "$RUNNER_TEMP/tv-assistant-signing.zip"
+          unzip -q "$RUNNER_TEMP/tv-assistant-signing.zip" -d "$SIGNING_DIR"
+          test -s "$SIGNING_DIR/app/tvassistant-upload.jks"
+          test -s "$SIGNING_DIR/launcher/launcher.jks"
+          test -s "$SIGNING_DIR/signing.env"
+          set -a
+          . "$SIGNING_DIR/signing.env"
+          set +a
+          test -n "${APP_STORE_PASSWORD:-}"
+          test -n "${APP_KEY_PASSWORD:-}"
+          test -n "${APP_KEY_ALIAS:-}"
+          test -n "${LAUNCHER_KS_PASS:-}"
+          test -n "${LAUNCHER_KEY_ALIAS:-}"
+          echo "::add-mask::$APP_STORE_PASSWORD"
+          echo "::add-mask::$APP_KEY_PASSWORD"
+          echo "::add-mask::$LAUNCHER_KS_PASS"
+          cp "$SIGNING_DIR/app/tvassistant-upload.jks" android/tvassistant-upload.jks
+          cp "$SIGNING_DIR/launcher/launcher.jks" launcher/signing/launcher.jks
           chmod 600 android/tvassistant-upload.jks launcher/signing/launcher.jks
           cat > android/key.properties <<EOF
-          storePassword=$TV_ASSISTANT_APP_KEYSTORE_PASSWORD
-          keyPassword=$TV_ASSISTANT_APP_KEYSTORE_PASSWORD
-          keyAlias=upload
+          storePassword=$APP_STORE_PASSWORD
+          keyPassword=$APP_KEY_PASSWORD
+          keyAlias=$APP_KEY_ALIAS
           storeFile=$GITHUB_WORKSPACE/source/android/tvassistant-upload.jks
           EOF
           chmod 600 android/key.properties
-          keytool -list -keystore android/tvassistant-upload.jks -storepass "$TV_ASSISTANT_APP_KEYSTORE_PASSWORD" -alias upload >/dev/null
-          keytool -list -keystore launcher/signing/launcher.jks -storepass "$TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD" -alias launcher >/dev/null
+          keytool -list -keystore android/tvassistant-upload.jks -storepass "$APP_STORE_PASSWORD" -alias "$APP_KEY_ALIAS" >/dev/null
+          keytool -list -keystore launcher/signing/launcher.jks -storepass "$LAUNCHER_KS_PASS" -alias "$LAUNCHER_KEY_ALIAS" >/dev/null
+          echo "LAUNCHER_KS_PASS=$LAUNCHER_KS_PASS" >> "$GITHUB_ENV"
           echo "Permanent app and TV launcher signing keys configured."
-
       - name: Build TV launcher APK
         working-directory: source/launcher
-        env:
-          LAUNCHER_KS_PASS: ${{ env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD || 'tvassistant-build-key' }}
         run: |
           set -euo pipefail
           chmod +x build.sh
@@ -311,11 +323,11 @@ jobs:
           cat TV-Assistant/TV-Assistant-1.3.328.apk.sha256
 
       - name: Warn that release signing secrets are not configured
-        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 == '' || env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD == '' || env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 == '' || env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD == ''
-        run: echo "::warning::Build is validation-only. Configure all four TV Assistant signing secrets before publishing an APK."
+        if: env.TV_ASSISTANT_SIGNING_BUNDLE_B64 == ''
+        run: echo "::warning::Build is validation-only. Configure TV_ASSISTANT_SIGNING_BUNDLE_B64 before publishing an APK."
 
       - name: Upload APK artifact
-        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD != ''
+        if: env.TV_ASSISTANT_SIGNING_BUNDLE_B64 != ''
         uses: actions/upload-artifact@v4
         with:
           name: TV-Assistant-1.3.328
@@ -326,7 +338,7 @@ jobs:
           retention-days: 30
 
       - name: Publish TV Assistant GitHub Release
-        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD != ''
+        if: env.TV_ASSISTANT_SIGNING_BUNDLE_B64 != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: "1.3.328"
