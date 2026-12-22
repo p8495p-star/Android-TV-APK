@@ -1,9 +1,10 @@
-name: Build TV Assistant 1.3.327
+name: Build TV Assistant 1.3.328
 
 on:
   push:
     branches:
       - feature/tv-assistant-1.3.323-radio
+      - fix/tv-assistant-1.3.328-volume-center-signing
     paths:
       - ".github/workflows/build-tv-assistant.yml"
       - "scripts/rebrand_tv_assistant.py"
@@ -13,6 +14,7 @@ on:
       - "scripts/patch_tv_assistant_updates.py"
       - "scripts/patch_tv_assistant_frame_videos_tv.py"
       - "scripts/patch_tv_assistant_frame_videos_phone.py"
+      - "scripts/patch_tv_assistant_radio_volume.py"
       - "radio/**"
   workflow_dispatch:
 
@@ -105,17 +107,23 @@ jobs:
           python3 scripts/patch_tv_assistant_updates.py "$GITHUB_WORKSPACE/source"
           python3 scripts/patch_tv_assistant_frame_videos_tv.py "$GITHUB_WORKSPACE/source"
           python3 scripts/patch_tv_assistant_frame_videos_phone.py "$GITHUB_WORKSPACE/source"
+          echo "=== FRAME RADIO SOURCE INSPECTION ==="
+          find source/launcher/src -name 'FrameRadio.java' -print -exec sed -n '1,260p' {} \;
+          echo "=== RADIO PREFS ==="
+          grep -n -i -C 3 'frameRadio\|radioVolume\|volume' source/launcher/src/com/p8495pstar/tvassistant/launcher/Prefs.java || true
+          echo "=== STATE AND CONFIG RADIO WIRING ==="
+          grep -n -i -C 3 'frameRadio\|radioVolume' source/launcher/src/com/p8495pstar/tvassistant/launcher/StateProvider.java source/launcher/src/com/p8495pstar/tvassistant/launcher/ConfigReceiver.java || true
           python3 - <<'PY'
           import re
           from pathlib import Path
           path = Path("source/pubspec.yaml")
           content = path.read_text(encoding="utf-8")
-          content, count = re.subn(r"(?m)^version: .+$", "version: 1.3.327+354", content, count=1)
+          content, count = re.subn(r"(?m)^version: .+$", "version: 1.3.328+355", content, count=1)
           if count != 1:
-              raise SystemExit("Could not bump TV Assistant version to 1.3.327+354")
+              raise SystemExit("Could not bump TV Assistant version to 1.3.328+354")
           path.write_text(content, encoding="utf-8")
           PY
-          grep -F 'version: 1.3.327+354' source/pubspec.yaml
+          grep -F 'version: 1.3.328+354' source/pubspec.yaml
           python3 - <<'PY'
           import re
           from pathlib import Path
@@ -257,7 +265,7 @@ jobs:
           BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.p8495pstar.tvassistant'"
           echo "$BADGING" | grep -F "application-label:'TV Assistant'"
-          echo "$BADGING" | grep -F "versionName='1.3.327'"
+          echo "$BADGING" | grep -F "versionName='1.3.328'"
 
           python3 - "$APK" <<'PY'
           import sys, zipfile
@@ -277,25 +285,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p TV-Assistant
-          cp source/build/app/outputs/flutter-apk/app-release.apk TV-Assistant/TV-Assistant-1.3.327.apk
-          sha256sum TV-Assistant/TV-Assistant-1.3.327.apk > TV-Assistant/TV-Assistant-1.3.327.apk.sha256
-          ls -lh TV-Assistant/TV-Assistant-1.3.327.apk
-          cat TV-Assistant/TV-Assistant-1.3.327.apk.sha256
+          cp source/build/app/outputs/flutter-apk/app-release.apk TV-Assistant/TV-Assistant-1.3.328.apk
+          sha256sum TV-Assistant/TV-Assistant-1.3.328.apk > TV-Assistant/TV-Assistant-1.3.328.apk.sha256
+          ls -lh TV-Assistant/TV-Assistant-1.3.328.apk
+          cat TV-Assistant/TV-Assistant-1.3.328.apk.sha256
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TV-Assistant-1.3.327
+          name: TV-Assistant-1.3.328
           path: |
-            TV-Assistant/TV-Assistant-1.3.327.apk
-            TV-Assistant/TV-Assistant-1.3.327.apk.sha256
+            TV-Assistant/TV-Assistant-1.3.328.apk
+            TV-Assistant/TV-Assistant-1.3.328.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish TV Assistant GitHub Release
+        if: false # temporary source inspection run; enable after radio-volume patch is ready
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: "1.3.327"
+          VERSION: "1.3.328"
         run: |
           set -euo pipefail
           TAG="tv-assistant-v${VERSION}"
