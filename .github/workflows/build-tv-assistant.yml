@@ -32,6 +32,10 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      TV_ASSISTANT_APP_KEYSTORE_BASE64: ${{ secrets.TV_ASSISTANT_APP_KEYSTORE_BASE64 }}
+      TV_ASSISTANT_APP_KEYSTORE_PASSWORD: ${{ secrets.TV_ASSISTANT_APP_KEYSTORE_PASSWORD }}
+      TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64: ${{ secrets.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 }}
+      TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD: ${{ secrets.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD }}
     steps:
       - name: Checkout target repository
         uses: actions/checkout@v4
@@ -94,7 +98,7 @@ jobs:
           test "$(bunzip2 --stdout /tmp/radio-catalog.bz2 | grep -c '^http')" -ge 3000
           bunzip2 --stdout /tmp/radio-catalog.bz2 | gzip -n -9 | base64 -w0 > radio/top_radio_top_40.m3u.gz.b64
           base64 --decode scripts/patch_tv_assistant_radio.py.bz2.b64 | bunzip2 > scripts/patch_tv_assistant_radio.py
-          python3 -m py_compile scripts/rebrand_tv_assistant.py scripts/patch_tv_assistant_radio.py scripts/patch_tv_assistant_photos.py scripts/patch_tv_assistant_frame_videos_tv.py scripts/patch_tv_assistant_frame_videos_phone.py
+          python3 -m py_compile scripts/rebrand_tv_assistant.py scripts/patch_tv_assistant_radio.py scripts/patch_tv_assistant_photos.py scripts/patch_tv_assistant_frame_videos_tv.py scripts/patch_tv_assistant_frame_videos_phone.py scripts/patch_tv_assistant_radio_volume.py
 
       - name: Rebrand source and apply TV Assistant radio fixes
         run: |
@@ -107,12 +111,7 @@ jobs:
           python3 scripts/patch_tv_assistant_updates.py "$GITHUB_WORKSPACE/source"
           python3 scripts/patch_tv_assistant_frame_videos_tv.py "$GITHUB_WORKSPACE/source"
           python3 scripts/patch_tv_assistant_frame_videos_phone.py "$GITHUB_WORKSPACE/source"
-          echo "=== FRAME RADIO SOURCE INSPECTION ==="
-          find source/launcher/src -name 'FrameRadio.java' -print -exec sed -n '1,260p' {} \;
-          echo "=== RADIO PREFS ==="
-          grep -n -i -C 3 'frameRadio\|radioVolume\|volume' source/launcher/src/com/p8495pstar/tvassistant/launcher/Prefs.java || true
-          echo "=== STATE AND CONFIG RADIO WIRING ==="
-          grep -n -i -C 3 'frameRadio\|radioVolume' source/launcher/src/com/p8495pstar/tvassistant/launcher/StateProvider.java source/launcher/src/com/p8495pstar/tvassistant/launcher/ConfigReceiver.java || true
+          python3 scripts/patch_tv_assistant_radio_volume.py "$GITHUB_WORKSPACE/source"
           python3 - <<'PY'
           import re
           from pathlib import Path
@@ -120,10 +119,10 @@ jobs:
           content = path.read_text(encoding="utf-8")
           content, count = re.subn(r"(?m)^version: .+$", "version: 1.3.328+355", content, count=1)
           if count != 1:
-              raise SystemExit("Could not bump TV Assistant version to 1.3.328+354")
+              raise SystemExit("Could not bump TV Assistant version to 1.3.328+355")
           path.write_text(content, encoding="utf-8")
           PY
-          grep -F 'version: 1.3.328+354' source/pubspec.yaml
+          grep -F 'version: 1.3.328+355' source/pubspec.yaml
           python3 - <<'PY'
           import re
           from pathlib import Path
@@ -176,10 +175,31 @@ jobs:
           grep -F 'applicationId = "com.p8495pstar.tvassistant"' source/android/app/build.gradle.kts
           grep -F 'package="com.p8495pstar.tvassistant.launcher"' source/launcher/AndroidManifest.xml
 
+
+      - name: Configure permanent Android signing keys
+        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD != ''
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mkdir -p android launcher/signing
+          printf '%s' "$TV_ASSISTANT_APP_KEYSTORE_BASE64" | base64 --decode > android/tvassistant-upload.jks
+          printf '%s' "$TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64" | base64 --decode > launcher/signing/launcher.jks
+          chmod 600 android/tvassistant-upload.jks launcher/signing/launcher.jks
+          cat > android/key.properties <<EOF
+          storePassword=$TV_ASSISTANT_APP_KEYSTORE_PASSWORD
+          keyPassword=$TV_ASSISTANT_APP_KEYSTORE_PASSWORD
+          keyAlias=upload
+          storeFile=$GITHUB_WORKSPACE/source/android/tvassistant-upload.jks
+          EOF
+          chmod 600 android/key.properties
+          keytool -list -keystore android/tvassistant-upload.jks -storepass "$TV_ASSISTANT_APP_KEYSTORE_PASSWORD" -alias upload >/dev/null
+          keytool -list -keystore launcher/signing/launcher.jks -storepass "$TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD" -alias launcher >/dev/null
+          echo "Permanent app and TV launcher signing keys configured."
+
       - name: Build TV launcher APK
         working-directory: source/launcher
         env:
-          LAUNCHER_KS_PASS: tvassistant-build-key
+          LAUNCHER_KS_PASS: ${{ env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD || 'tvassistant-build-key' }}
         run: |
           set -euo pipefail
           chmod +x build.sh
@@ -191,7 +211,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/tvassistant-launcher.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk \
             | grep -F "package: name='com.p8495pstar.tvassistant.launcher'"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk | grep -F "versionCode='289' versionName='2.89'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk | grep -F "versionCode='290' versionName='2.90'"
 
       - name: Resolve Flutter dependencies and regenerate Android resources
         working-directory: source
@@ -290,7 +310,12 @@ jobs:
           ls -lh TV-Assistant/TV-Assistant-1.3.328.apk
           cat TV-Assistant/TV-Assistant-1.3.328.apk.sha256
 
+      - name: Warn that release signing secrets are not configured
+        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 == '' || env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD == '' || env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 == '' || env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD == ''
+        run: echo "::warning::Build is validation-only. Configure all four TV Assistant signing secrets before publishing an APK."
+
       - name: Upload APK artifact
+        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD != ''
         uses: actions/upload-artifact@v4
         with:
           name: TV-Assistant-1.3.328
@@ -301,7 +326,7 @@ jobs:
           retention-days: 30
 
       - name: Publish TV Assistant GitHub Release
-        if: false # temporary source inspection run; enable after radio-volume patch is ready
+        if: env.TV_ASSISTANT_APP_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_APP_KEYSTORE_PASSWORD != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_BASE64 != '' && env.TV_ASSISTANT_LAUNCHER_KEYSTORE_PASSWORD != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: "1.3.328"
