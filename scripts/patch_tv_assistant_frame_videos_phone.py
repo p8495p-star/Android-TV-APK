@@ -217,9 +217,7 @@ video_picker = r'''  Future<void> _addFrameVideos() async {
     try {
       files = await FilePicker.pickFiles(
           type: FileType.custom,
-          allowedExtensions: AdbPackageManager.frameVideoExtensions,
-          allowMultiple: true,
-          withReadStream: true);
+          allowedExtensions: AdbPackageManager.frameVideoExtensions);
     } catch (e) {
       AppLog.error('pick frame videos', e);
       _snack(tr('Не удалось прочитать видео. Сохраните его в «Файлы» и попробуйте снова.'));
