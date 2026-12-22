@@ -52,17 +52,17 @@ final class RadioCatalog {
         return u.getHost()!=null&&("http".equalsIgnoreCase(scheme)||"https".equalsIgnoreCase(scheme));
     }
     static void saveEncoded(Context c,String b64)throws JSONException{
-        if(b64==null||b64.length()>160000)throw new JSONException("Invalid catalog size");
+        if(b64==null||b64.length()>90000)throw new JSONException("Invalid catalog size");
         JSONObject in=new JSONObject(new String(Base64.decode(b64,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING),StandardCharsets.UTF_8));
         JSONArray customIn=in.optJSONArray("custom"), hiddenIn=in.optJSONArray("hidden");
         JSONArray customOut=new JSONArray(), hiddenOut=new JSONArray(); Set<String> seen=new HashSet<>();
-        if(customIn!=null)for(int i=0;i<customIn.length()&&customOut.length()<200;i++){
+        if(customIn!=null)for(int i=0;i<customIn.length()&&customOut.length()<100;i++){
             JSONObject x=customIn.optJSONObject(i); if(x==null)continue;
             String n=x.optString("name","").trim(),u=x.optString("url","").trim();
             if(n.isEmpty()||n.length()>80||!validUrl(u)||!seen.add(u))continue;
             JSONObject y=new JSONObject(); y.put("name",n); y.put("url",u); customOut.put(y);
         }
-        if(hiddenIn!=null)for(int i=0;i<hiddenIn.length()&&hiddenOut.length()<1500;i++){
+        if(hiddenIn!=null)for(int i=0;i<hiddenIn.length()&&hiddenOut.length()<500;i++){
             String u=hiddenIn.optString(i,"").trim(); if(validUrl(u)&&seen.add(u))hiddenOut.put(u);
         }
         JSONObject out=new JSONObject(); out.put("custom",customOut); out.put("hidden",hiddenOut);
