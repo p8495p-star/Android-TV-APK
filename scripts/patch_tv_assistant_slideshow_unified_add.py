@@ -35,8 +35,8 @@ def replace_between(path: Path, start: str, end: str, replacement: str, label: s
 # Keep one visible button, but its tap now opens the platform's mixed-media gallery directly.
 once(
     screen,
-    "              label: Text(tr('Добавить фото')),\\n              onPressed: busy ? null : _addPhotos,",
-    "              label: Text(tr('Добавить фото и видео')),\\n              onPressed: busy ? null : _addSlideshowMedia,",
+    "              label: Text(tr('Добавить фото')),\n              onPressed: busy ? null : _addPhotos,",
+    "              label: Text(tr('Добавить фото и видео')),\n              onPressed: busy ? null : _addSlideshowMedia,",
     "Use one mixed-media add button",
 )
 
