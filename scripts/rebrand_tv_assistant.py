@@ -226,6 +226,25 @@ def main() -> None:
     (ROOT / "launcher/AndroidManifest.xml").write_text(manifest, encoding="utf-8")
     if 'package="com.p8495pstar.tvassistant.launcher"' not in manifest:
         raise SystemExit("TV launcher package rebrand check failed.")
+
+    # A distinct version is required: v2.87 also existed in the unpatched upstream build.
+    # The phone updates the TV launcher only when installed versionCode < bundledLauncherVersion.
+    manifest, code_count = re.subn(r'android:versionCode="287"', 'android:versionCode="288"', manifest, count=1)
+    manifest, name_count = re.subn(r'android:versionName="2\\.87"', 'android:versionName="2.88"', manifest, count=1)
+    if code_count != 1 or name_count != 1:
+        raise SystemExit("Could not bump the bundled TV launcher to the distinct 2.88 release.")
+    (ROOT / "launcher" / "AndroidManifest.xml").write_text(manifest, encoding="utf-8")
+
+    manager = ROOT / "lib" / "services" / "adb_package_manager.dart"
+    manager_text = manager.read_text(encoding="utf-8")
+    manager_text, version_count = re.subn(
+        r"(?m)^  static const bundledLauncherVersion = 287;$",
+        "  static const bundledLauncherVersion = 288;",
+        manager_text,
+    )
+    if version_count != 1:
+        raise SystemExit("Could not synchronize bundledLauncherVersion with launcher v2.88.")
+    manager.write_text(manager_text, encoding="utf-8")
     app_manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
     app_manifest, app_label_count = re.subn(r'android:label="[^"]+"', 'android:label="TV Assistant"', app_manifest, count=1)
     if app_label_count != 1:
