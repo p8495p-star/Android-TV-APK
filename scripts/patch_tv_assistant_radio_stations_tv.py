@@ -167,6 +167,8 @@ checks=[
 "RadioCatalog.encoded(getContext())" in state.read_text(encoding="utf-8"),
 "RadioCatalog.saveEncoded(context" in receiver.read_text(encoding="utf-8"),
 'android:versionName="2.91"' in manifest.read_text(encoding="utf-8"),
-"bundledLauncherVersion = 291" in manager.read_text(encoding="utf-8"),\n"radio management min version": "radioStationsLauncherVersion = 291" in manager.read_text(encoding="utf-8"),\n"radio remains compatible with 2.90": "frameRadioLauncherVersion = 290" in manager.read_text(encoding="utf-8")]
+"bundledLauncherVersion = 291" in manager.read_text(encoding="utf-8"),
+"radioStationsLauncherVersion = 291" in manager.read_text(encoding="utf-8"),
+"frameRadioLauncherVersion = 290" in manager.read_text(encoding="utf-8")]
 if not all(checks): raise SystemExit("TV station catalog wiring validation failed")
 print("TV: built-in and custom stations, hide list, provider and immediate station selection are wired.")
