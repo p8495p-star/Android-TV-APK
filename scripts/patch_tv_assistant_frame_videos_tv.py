@@ -453,27 +453,35 @@ once(photo,
 # Screensaver: interactive only for left/right; all other remote keys preserve dismissal.
 dream = L / "PhotoDream.java"
 once(dream, "import android.service.dreams.DreamService;\n",
-     "import android.service.dreams.DreamService;\nimport android.view.KeyEvent;\n", "Import KeyEvent")
+     "import android.service.dreams.DreamService;\n", "Keep DreamService import without unsupported callback types")
 once(dream, "        setInteractive(false);\n", "        setInteractive(true);\n", "Enable TV remote input")
 once(dream,
-'''    @Override
-    public void onDetachedFromWindow() {
+'''        android.view.View root = frame.build();
+        setScreenBright(!frame.clockOnly());
+        setContentView(root);
 ''',
-'''    @Override
-    public boolean onKeyEvent(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            int key = event.getKeyCode();
-            if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (frame != null) frame.step(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+'''        android.view.View root = frame.build();
+        root.setFocusable(true);
+        root.setFocusableInTouchMode(true);
+        root.setOnKeyListener((view, keyCode, event) -> {
+            boolean arrow = keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                    || keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
+            if (arrow && event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                    && event.getRepeatCount() == 0) {
+                if (frame != null) frame.step(keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
                 return true;
             }
-        }
-        return false;
-    }
-
-    @Override
-    public void onDetachedFromWindow() {
-''', "Handle arrow keys in the screensaver")
+            if (!arrow && event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                // All non-arrow keys retain the old screensaver-dismiss behavior.
+                wakeUp();
+                return true;
+            }
+            return arrow;
+        });
+        setScreenBright(!frame.clockOnly());
+        setContentView(root);
+        root.requestFocus();
+''', "Route screen saver remote input through its focused root view")
 activity = L / "FrameActivity.java"
 once(activity,
 '''        if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) {
@@ -509,7 +517,7 @@ checks = {
     "mixed photo/video playlist": "media.addAll(Videos.list(ctx))" in photo.read_text(encoding="utf-8"),
     "video playback": "videoView.setVideoURI(Uri.fromFile(f))" in photo.read_text(encoding="utf-8"),
     "left/right media navigation": "boolean step(int direction)" in photo.read_text(encoding="utf-8"),
-    "interactive screensaver": "setInteractive(true)" in dream.read_text(encoding="utf-8"),
+    "interactive screensaver key listener": "root.setOnKeyListener" in dream.read_text(encoding="utf-8"),
     "launcher version 2.89": 'android:versionName="2.89"' in manifest.read_text(encoding="utf-8"),
     "phone launcher requirement 289": "bundledLauncherVersion = 289" in manager.read_text(encoding="utf-8"),
 }
