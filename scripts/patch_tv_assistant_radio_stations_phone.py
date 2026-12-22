@@ -42,7 +42,7 @@ api=r'''  Future<FrameRadioSnapshot> frameRadioSnapshot(TvDevice device) async {
 
   Future<void> saveFrameRadioCatalog(TvDevice device,Map<String,dynamic> catalog,int selectedIndex) async {
     final encoded=base64Url.encode(utf8.encode(jsonEncode(catalog))).replaceAll('=','');
-    if(encoded.length>150000)throw ArgumentError('Radio catalog is too large');
+    if(encoded.length>90000)throw ArgumentError('Radio catalog is too large');
     await _apply(device,'--es radioCatalog $encoded --ei radioIndex \${selectedIndex<0?0:selectedIndex}');
   }
 
