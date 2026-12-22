@@ -92,6 +92,26 @@ jobs:
           python3 scripts/rebrand_tv_assistant.py "$GITHUB_WORKSPACE/source"
           python3 scripts/patch_tv_assistant_radio.py "$GITHUB_WORKSPACE/source"
           grep -F 'version: 1.3.323+350' source/pubspec.yaml
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          pub = Path("source/pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"(?m)^version:\\s*([0-9.]+)\\+\\d+\\s*$", pub)
+          if not match:
+              raise SystemExit("Cannot read app version from pubspec.yaml")
+          version = match.group(1)
+          path = Path("source/lib/services/app_log.dart")
+          content = path.read_text(encoding="utf-8")
+          content, count = re.subn(
+              r"(?m)^const appVersion = '[^']+';$",
+              f"const appVersion = '{version}';",
+              content,
+          )
+          if count != 1:
+              raise SystemExit("Could not synchronize appVersion in app_log.dart")
+          path.write_text(content, encoding="utf-8")
+          print(f"Synchronized appVersion with pubspec.yaml: {version}")
+          PY
           echo "Launcher raw resources after radio patch:"
           find source/launcher/res/raw -maxdepth 1 -type f -printf '%f (%s bytes)\n' | sort
           RADIO_RESOURCE="source/launcher/res/raw/radio_top_40.m3u"
