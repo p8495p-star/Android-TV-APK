@@ -11,6 +11,17 @@ from pathlib import Path
 ROOT = Path(sys.argv[1]).resolve()
 
 
+def ensure_insert(path: Path, marker: str, old: str, new: str, label: str) -> None:
+    """Insert one source fragment once; a marker makes reruns safe."""
+    source = path.read_text(encoding="utf-8")
+    if marker in source or new in source:
+        return
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one anchor, found {count} in {path}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     text = path.read_text(encoding="utf-8")
     markers = {
@@ -174,13 +185,13 @@ if "android.permission.INTERNET" not in manifest:
 test_path = ROOT / "test/launcher_look_test.dart"
 replace_once(
     test_path,
-    "    final look = LauncherLook.fromMap(st.settings);\\n",
-    "    expect(st.settings['frameRadio'], '1');\\n"
-    "    await api.setFrameRadio(tv, false);\\n"
-    "    expect((await api.launcherState(tv)).settings['frameRadio'], '0');\\n"
-    "    await api.setFrameRadio(tv, true);\\n"
-    "    expect((await api.launcherState(tv)).settings['frameRadio'], '1');\\n"
-    "    final look = LauncherLook.fromMap(st.settings);\\n",
+    "    final look = LauncherLook.fromMap(st.settings);\n",
+    "    expect(st.settings['frameRadio'], '1');\n"
+    "    await api.setFrameRadio(tv, false);\n"
+    "    expect((await api.launcherState(tv)).settings['frameRadio'], '0');\n"
+    "    await api.setFrameRadio(tv, true);\n"
+    "    expect((await api.launcherState(tv)).settings['frameRadio'], '1');\n"
+    "    final look = LauncherLook.fromMap(st.settings);\n",
     "Test frameRadio ADB round-trip",
 )
 
