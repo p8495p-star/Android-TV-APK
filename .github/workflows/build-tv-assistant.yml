@@ -122,6 +122,19 @@ jobs:
           test "$URL_COUNT" -ge 3000
           test "$URL_COUNT" -eq "$UNIQUE_URL_COUNT"
           echo "Verified radio playlist: $URL_COUNT unique station URLs in $RADIO_RESOURCE"
+          echo "=== RADIO PATCH INSPECTION ==="
+          for file in \
+            source/launcher/src/com/p8495pstar/tvassistant/launcher/PhotoFrame.java \
+            source/launcher/src/com/p8495pstar/tvassistant/launcher/FrameActivity.java \
+            source/launcher/src/com/p8495pstar/tvassistant/launcher/Prefs.java \
+            source/launcher/src/com/p8495pstar/tvassistant/launcher/SettingsActivity.java; do
+            echo "--- $file ---"
+            grep -n -i -C 3 -E 'radio|m3u|stream|station|http|radio_top_40' "$file" || true
+          done
+          echo "=== RADIO PERMISSIONS ==="
+          grep -n -E 'INTERNET|ACCESS_NETWORK_STATE|usesCleartextTraffic|networkSecurityConfig' source/launcher/AndroidManifest.xml || true
+          echo "=== LAUNCHER VERSION / PACKAGE ==="
+          grep -n -E 'versionCode|versionName|package=' source/launcher/AndroidManifest.xml
           bash -n source/launcher/build.sh
           grep -F 'applicationId = "com.p8495pstar.tvassistant"' source/android/app/build.gradle.kts
           grep -F 'package="com.p8495pstar.tvassistant.launcher"' source/launcher/AndroidManifest.xml
