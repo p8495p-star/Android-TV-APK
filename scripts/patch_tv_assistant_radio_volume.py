@@ -145,7 +145,7 @@ radio_method = r'''  /// Internet radio in the TV photo frame; the launcher owns
           style: TextStyle(color: AppColors.fg, fontSize: 15, fontWeight: FontWeight.w600)),
       const Gap(4),
       if (st.version < AdbPackageManager.bundledLauncherVersion)
-        Text(tr('Обновите лаунчер на телевизоре до версии 2.90, чтобы включить интернет-радио.'),
+        Text(tr('Обновите лаунчер на телевизоре до версии 2.91, чтобы управлять радиостанциями.'),
             style: TextStyle(color: AppColors.warn, fontSize: 12, height: 1.4))
       else ...[
         Text(tr('Играет из интернета, пока телевизор показывает фоторамку. Переключение станций — кнопками вверх/вниз на пульте.'),
