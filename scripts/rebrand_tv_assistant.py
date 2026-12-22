@@ -24,7 +24,7 @@ TEXT_SUFFIXES = {
 def replace_non_url_text(text: str) -> str:
     pieces = URL_RE.split(text)
     urls = URL_RE.findall(text)
-    for i in range(0, len(pieces), 2):
+    for i in range(len(pieces)):
         part = pieces[i]
         part = part.replace("com.tvcleanzer.tvcleanzer", "com.p8495pstar.tvassistant")
         part = part.replace("com.tvcleanzer.launcher", "com.p8495pstar.tvassistant.launcher")
