@@ -92,7 +92,16 @@ jobs:
           python3 scripts/rebrand_tv_assistant.py "$GITHUB_WORKSPACE/source"
           python3 scripts/patch_tv_assistant_radio.py "$GITHUB_WORKSPACE/source"
           grep -F 'version: 1.3.323+350' source/pubspec.yaml
-          test -s source/launcher/res/raw/radio_top_40.m3u.gz
+          echo "Launcher raw resources after radio patch:"
+          find source/launcher/res/raw -maxdepth 1 -type f -printf '%f (%s bytes)\\n' | sort
+          RADIO_RESOURCE="$(find source/launcher/res/raw -maxdepth 1 -type f -name '*.gz' -print -quit)"
+          if [ -z "$RADIO_RESOURCE" ]; then
+            echo "Radio gzip resource was not generated in launcher/res/raw."
+            find source/launcher -type f \\( -iname '*radio*' -o -iname '*.gz' \\) -print
+            exit 1
+          fi
+          gzip -t "$RADIO_RESOURCE"
+          echo "Verified radio resource: $RADIO_RESOURCE ($(wc -c < "$RADIO_RESOURCE") bytes)"
           bash -n source/launcher/build.sh
           grep -F 'applicationId = "com.p8495pstar.tvassistant"' source/android/app/build.gradle.kts
           grep -F 'package="com.p8495pstar.tvassistant.launcher"' source/launcher/AndroidManifest.xml
