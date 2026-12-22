@@ -13,14 +13,16 @@ ROOT = Path(sys.argv[1]).resolve()
 
 def replace_once(path: Path, old: str, new: str, label: str) -> None:
     text = path.read_text(encoding="utf-8")
-    count = text.count(old)
-    if count != 1:
-        raise SystemExit(f"{label}: expected one anchor, found {count} in {path}")
-    path.write_text(text.replace(old, new), encoding="utf-8")
-
-def ensure_insert(path: Path, marker: str, old: str, new: str, label: str) -> None:
-    text = path.read_text(encoding="utf-8")
-    if marker in text:
+    markers = {
+        "Expose frameRadio through TV state": 'c.addRow(new Object[]{"frameRadio"',
+        "Accept frameRadio updates from phone": 'intent.hasExtra("frameRadio")',
+        "Add phone-side frameRadio ADB command": "setFrameRadio(TvDevice device",
+        "Add radio settings block to Wallpapers tab": "..._radioBlock(st, busy)",
+        "Expose demo frameRadio state": "'frameRadio': s.look['frameRadio']",
+        "Parse frameRadio broadcast in Demo TV": "frameMusic|frameRadio|",
+    }
+    marker = markers.get(label)
+    if (marker is not None and marker in text) or new in text:
         return
     count = text.count(old)
     if count != 1:
