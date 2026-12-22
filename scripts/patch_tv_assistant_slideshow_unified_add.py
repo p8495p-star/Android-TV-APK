@@ -253,9 +253,9 @@ if key not in keys:
         if len(values) != expected:
             raise SystemExit(f"{path.name}: expected {expected} translations, found {len(values)}")
         values.append("Add photos and videos" if lang == "en" else "")
-        path.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+        path.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     keys.append(key)
-    keys_path.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    keys_path.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 subprocess.run([sys.executable, str(ROOT / "tools/l10n/gen.py")], cwd=ROOT, check=True)
 
