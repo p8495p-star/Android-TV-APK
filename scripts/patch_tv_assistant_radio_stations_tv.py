@@ -43,7 +43,7 @@ final class RadioCatalog {
     }
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences(Prefs.FILE,Context.MODE_PRIVATE);}
     static String encoded(Context c){
-        String s=prefs(c).getString(KEY,"{\\"custom\\":[],\\"hidden\\":[]}");
+        String s=prefs(c).getString(KEY,"{\"custom\":[],\"hidden\":[]}");
         return Base64.encodeToString(s.getBytes(StandardCharsets.UTF_8),Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);
     }
     static boolean validUrl(String s){
@@ -72,7 +72,7 @@ final class RadioCatalog {
         ArrayList<Item> out=new ArrayList<>(); Set<String> seen=new HashSet<>(),hidden=new HashSet<>();
         JSONObject cfg;
         try{
-            cfg=new JSONObject(prefs(c).getString(KEY,"{\\"custom\\":[],\\"hidden\\":[]}"));
+            cfg=new JSONObject(prefs(c).getString(KEY,"{\"custom\":[],\"hidden\":[]}"));
             JSONArray h=cfg.optJSONArray("hidden"); if(h!=null)for(int i=0;i<h.length();i++)hidden.add(h.optString(i));
         }catch(Exception e){cfg=new JSONObject();}
         int id=c.getResources().getIdentifier("radio_top_40","raw",c.getPackageName());
@@ -127,7 +127,7 @@ once(radio,"    void start() {\n",'''    static void applyActiveStationIndex(int
 
 state=L/"StateProvider.java"
 once(state,'            c.addRow(new Object[]{"radioVolume", p.radioVolume()});\n',
-     '            c.addRow(new Object[]{"radioVolume", p.radioVolume()});\n            c.addRow(new Object[]{"radioCatalog", RadioCatalog.encoded(getContext())});\n',
+     '            c.addRow(new Object[]{"radioVolume", p.radioVolume()});\n            c.addRow(new Object[]{"radioCatalog", RadioCatalog.encoded(getContext())});\n            c.addRow(new Object[]{"radioIndex", p.radioIndex()});\n',
      "Expose editable catalog")
 once(state,'        if ("photos".equals(path)) {\n','''        if ("radioStations".equals(path)) {
             MatrixCursor c=new MatrixCursor(new String[]{"index","name","url","custom"});
