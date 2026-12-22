@@ -37,8 +37,8 @@ def replace_between(path: Path, start: str, end: str, replacement: str, label: s
 # change that layout while keeping the same photo-add callback.
 source = screen.read_text(encoding="utf-8")
 source, callback_count = re.subn(
-    r"(?m)^([ \\t]*)onPressed:\\s*busy\\s*\\?\\s*null\\s*:\\s*_addPhotos,\\s*$",
-    r"\\1onPressed: busy ? null : _addSlideshowMedia,",
+    r"(?m)^([ \t]*)onPressed:\s*busy\s*\?\s*null\s*:\s*_addPhotos,\s*$",
+    r"\1onPressed: busy ? null : _addSlideshowMedia,",
     source,
     count=1,
 )
@@ -46,8 +46,8 @@ if callback_count == 0 and "_addSlideshowMedia" not in source:
     raise SystemExit("Cannot find the photo-add callback to bind to the mixed-media picker.")
 if "Добавить фото и видео" not in source:
     source, label_count = re.subn(
-        r"(?m)^([ \\t]*)label:\\s*Text\\(tr\\('Добавить фото'\\)\\),\\s*$",
-        r"\\1label: Text(tr('Добавить фото и видео')),",
+        r"(?m)^([ \t]*)label:\s*Text\(tr\('Добавить фото'\)\),\s*$",
+        r"\1label: Text(tr('Добавить фото и видео')),",
         source,
         count=1,
     )
