@@ -266,7 +266,8 @@ once(photo,
         videoView = new VideoView(ctx);
         videoView.setVisibility(View.GONE);
         root.addView(videoView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                android.view.Gravity.CENTER));
         views = new ImageView[2];
 ''', "Add full-screen video surface")
 once(photo, "        if (video) addLive();\n", "        if (liveVideo) addLive();\n", "Retain live-wallpaper fallback")
