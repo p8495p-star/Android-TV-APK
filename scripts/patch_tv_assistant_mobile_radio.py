@@ -20,6 +20,7 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
         "Add radio settings block to Wallpapers tab": "..._radioBlock(st, busy)",
         "Expose demo frameRadio state": "'frameRadio': s.look['frameRadio']",
         "Parse frameRadio broadcast in Demo TV": "frameMusic|frameRadio|",
+        "Test frameRadio ADB round-trip": "settings['frameRadio']",
     }
     marker = markers.get(label)
     if (marker is not None and marker in text) or new in text:
@@ -170,40 +171,17 @@ if "Интернет-радио в заставке" not in settings_activity:
 if "android.permission.INTERNET" not in manifest:
     raise SystemExit("The TV launcher manifest has no INTERNET permission.")
 
-test_path = ROOT / "test/launcher_radio_test.dart"
-test_source = """import 'dart:typed_data';
-
-import 'package:flutter_test/flutter_test.dart';
-import 'package:tvcleanzer/services/adb_package_manager.dart';
-import 'package:tvcleanzer/services/demo_tv.dart';
-
-void main() {
-  test('phone radio switch is stored on the TV and read back', () async {
-    DemoTv.reset();
-    final api = AdbPackageManager();
-    final tv = DemoTv.device();
-    final bind = await api.installLauncher(tv, Uint8List(100), 'neon');
-    expect(bind, LauncherBind.role);
-    expect(await api.launcherVersion(tv), AdbPackageManager.bundledLauncherVersion);
-
-    var state = await api.launcherState(tv);
-    expect(state.settings['frameRadio'], '1');
-
-    await api.setFrameRadio(tv, false);
-    state = await api.launcherState(tv);
-    expect(state.settings['frameRadio'], '0');
-
-    await api.setFrameRadio(tv, true);
-    state = await api.launcherState(tv);
-    expect(state.settings['frameRadio'], '1');
-  });
-}
-"""
-if test_path.exists():
-    existing = test_path.read_text(encoding="utf-8")
-    if existing != test_source:
-        raise SystemExit("test/launcher_radio_test.dart already exists with different content")
-else:
-    test_path.write_text(test_source, encoding="utf-8")
+test_path = ROOT / "test/launcher_look_test.dart"
+replace_once(
+    test_path,
+    "    final look = LauncherLook.fromMap(st.settings);\\n",
+    "    expect(st.settings['frameRadio'], '1');\\n"
+    "    await api.setFrameRadio(tv, false);\\n"
+    "    expect((await api.launcherState(tv)).settings['frameRadio'], '0');\\n"
+    "    await api.setFrameRadio(tv, true);\\n"
+    "    expect((await api.launcherState(tv)).settings['frameRadio'], '1');\\n"
+    "    final look = LauncherLook.fromMap(st.settings);\\n",
+    "Test frameRadio ADB round-trip",
+)
 
 print("Phone-side internet-radio switch added; TV state and ADB command are wired.")
