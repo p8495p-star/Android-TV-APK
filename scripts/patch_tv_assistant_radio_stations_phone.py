@@ -168,10 +168,14 @@ class _FrameRadioStationsScreenState extends ConsumerState<FrameRadioStationsScr
     final remaining=snap.stations.where((x)=>x.url!=station.url).toList();
     var next=0;
     if(remaining.isNotEmpty){
-      final selected=snap.stations.where((x)=>x.index==snap.selectedIndex);
-      final selectedUrl=selected.isEmpty?null:selected.first.url;
-      final found=remaining.indexWhere((x)=>x.url==selectedUrl);
-      next=found>=0?remaining[found].index:remaining.first.index;
+      if(snap.selectedIndex==station.index){
+        next=station.index.clamp(0,remaining.length-1);
+      }else{
+        final selected=snap.stations.where((x)=>x.index==snap.selectedIndex);
+        final selectedUrl=selected.isEmpty?null:selected.first.url;
+        final found=remaining.indexWhere((x)=>x.url==selectedUrl);
+        next=found>=0?found:0;
+      }
     }
     await _save(_catalog(custom:custom,hidden:hidden),next);
   }
