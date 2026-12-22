@@ -237,7 +237,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/tvassistant-launcher.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk \
             | grep -F "package: name='com.p8495pstar.tvassistant.launcher'"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk | grep -F "versionCode='290' versionName='2.91'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk | grep -F "versionCode='291' versionName='2.91'"
 
       - name: Resolve Flutter dependencies and regenerate Android resources
         working-directory: source
