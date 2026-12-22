@@ -132,6 +132,11 @@ jobs:
           test "$URL_COUNT" -ge 3000
           test "$URL_COUNT" -eq "$UNIQUE_URL_COUNT"
           echo "Verified radio playlist: $URL_COUNT unique station URLs in $RADIO_RESOURCE"
+          echo "=== RADIO CODE REFERENCES ==="
+          grep -RniE -C 3 'radio|m3u|station|stream|MediaPlayer|setDataSource|KEYCODE_DPAD_(UP|DOWN)' \
+            source/launcher/src/com/p8495pstar/tvassistant/launcher || true
+          echo "=== RADIO NETWORK PERMISSIONS ==="
+          grep -nE 'INTERNET|ACCESS_NETWORK_STATE|usesCleartextTraffic' source/launcher/AndroidManifest.xml || true
           echo "=== RADIO PATCH INSPECTION ==="
           for file in \
             source/launcher/src/com/p8495pstar/tvassistant/launcher/PhotoFrame.java \
@@ -158,6 +163,9 @@ jobs:
           chmod +x build.sh
           ./build.sh
           test -s ../assets/launcher/tvassistant-launcher.apk
+          echo "=== EMBEDDED RADIO RESOURCE IN LAUNCHER APK ==="
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump resources build/tvassistant-launcher.apk | grep -i -C 2 'radio_top_40' || true
+          unzip -l build/tvassistant-launcher.apk | grep -i 'radio_top_40' || true
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/tvassistant-launcher.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk \
             | grep -F "package: name='com.p8495pstar.tvassistant.launcher'"
