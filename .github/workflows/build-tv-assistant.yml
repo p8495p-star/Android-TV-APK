@@ -364,6 +364,14 @@ jobs:
           test -s "$APK"
           test -s "$SHA_FILE"
 
+          # A slower run from an older commit must never overwrite the APK produced by
+          # a newer build with the same version. Only the current branch head may publish.
+          REMOTE_SHA="$(git ls-remote origin "refs/heads/${GITHUB_REF_NAME}" | awk 'NR == 1 {print $1}')"
+          if [[ -z "$REMOTE_SHA" || "$REMOTE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Skipping stale release build: built $GITHUB_SHA, current branch head is $REMOTE_SHA"
+            exit 0
+          fi
+
           # A tagged release is the public update feed consumed by AppUpdate.check().
           # Re-running the same build replaces its assets instead of creating duplicates.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
