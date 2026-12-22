@@ -179,13 +179,9 @@ jobs:
           registrant = Path("android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java")
           if registrant.exists():
               source = registrant.read_text(encoding="utf-8")
-              source, count = re.subn(
-                  r"(?m)^\\s*flutterEngine\\.getPlugins\\(\\)\\.add\\(new dev\\.flutter\\.plugins\\.integration_test\\.IntegrationTestPlugin\\(\\)\\);\\s*\\n?",
-                  "",
-                  source,
-              )
-              if count:
-                  registrant.write_text(source, encoding="utf-8")
+              stale_registration = "flutterEngine.getPlugins().add(new dev.flutter.plugins.integration_test.IntegrationTestPlugin());"
+              if stale_registration in source:
+                  registrant.write_text(source.replace(stale_registration, ""), encoding="utf-8")
 
           print("Removed integration_test only from the release build dependency graph.")
           PY
