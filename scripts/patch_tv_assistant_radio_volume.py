@@ -144,8 +144,8 @@ radio_method = r'''  /// Internet radio in the TV photo frame; the launcher owns
       Text(tr('Интернет-радио в заставке'),
           style: TextStyle(color: AppColors.fg, fontSize: 15, fontWeight: FontWeight.w600)),
       const Gap(4),
-      if (st.version < AdbPackageManager.bundledLauncherVersion)
-        Text(tr('Обновите лаунчер на телевизоре до версии 2.91, чтобы управлять радиостанциями.'),
+      if (st.version < AdbPackageManager.frameRadioLauncherVersion)
+        Text(tr('Обновите лаунчер на телевизоре до версии 2.90, чтобы включить интернет-радио.'),
             style: TextStyle(color: AppColors.warn, fontSize: 12, height: 1.4))
       else ...[
         Text(tr('Играет из интернета, пока телевизор показывает фоторамку. Переключение станций — кнопками вверх/вниз на пульте.'),
@@ -186,11 +186,15 @@ radio_method = r'''  /// Internet radio in the TV photo frame; the launcher owns
           ),
         ),
         const Gap(8),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.radio_outlined, size: 18),
-          label: Text(tr('Радиостанции')),
-          onPressed: busy ? null : _openRadioStations,
-        ),
+        if (st.version < AdbPackageManager.radioStationsLauncherVersion)
+          Text(tr('Обновите лаунчер на телевизоре до версии 2.91, чтобы управлять списком станций.'),
+              style: TextStyle(color: AppColors.warn, fontSize: 12, height: 1.4))
+        else
+          OutlinedButton.icon(
+            icon: const Icon(Icons.radio_outlined, size: 18),
+            label: Text(tr('Радиостанции')),
+            onPressed: busy ? null : _openRadioStations,
+          ),
       ],
     ];
   }'''
@@ -248,7 +252,7 @@ once(manifest, 'android:versionName="2.89"', 'android:versionName="2.90"', "Bump
 once(
     manager,
     "  static const bundledLauncherVersion = 289;\n",
-    "  static const bundledLauncherVersion = 290;\n",
+    "  static const bundledLauncherVersion = 290;\n  static const frameRadioLauncherVersion = 290;\n",
     "Require TV launcher 2.90 for radio volume",
 )
 
@@ -285,7 +289,7 @@ checks = {
     "demo TV round trip": "radioVolume" in demo.read_text(encoding="utf-8"),
     "TV launcher 2.90": 'android:versionName="2.90"' in manifest.read_text(encoding="utf-8")
         and 'android:versionCode="290"' in manifest.read_text(encoding="utf-8"),
-    "phone requires launcher 290": "bundledLauncherVersion = 290" in manager.read_text(encoding="utf-8"),
+    "phone requires radio launcher 290": "frameRadioLauncherVersion = 290" in manager.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
