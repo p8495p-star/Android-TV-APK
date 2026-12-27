@@ -79,12 +79,25 @@ jobs:
           test -n "$SDKMANAGER"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses
-          # Install the project's native CMake toolchain before Gradle starts.
-          # Otherwise Gradle downloads CMake during assembleRelease, which looks like
-          # a stalled Flutter build for several minutes on a cold runner.
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1"
+          # Flutter stable currently requests NDK 28.2.13676358. Install it before Gradle
+          # configures the app, and retry transient dl.google.com download failures here.
+          attempt=1
+          while [ "$attempt" -le 4 ]; do
+            if "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358"; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Android SDK packages could not be installed after 4 attempts." >&2
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "SDK package download failed; retrying in ${delay}s (attempt ${attempt}/4)."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
           test -d "$ANDROID_HOME/cmake/3.22.1"
-          echo "Android SDK, Build Tools 36.0.0 and CMake 3.22.1 are ready."
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+          echo "Android SDK, Build Tools 36.0.0, CMake 3.22.1 and NDK 28.2.13676358 are ready."
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
