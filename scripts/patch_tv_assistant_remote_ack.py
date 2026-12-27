@@ -642,6 +642,14 @@ once(remote,
   }
 """, "Close response stream")
 
+# Bump the embedded TV launcher so phones install the acknowledgement-capable receiver.
+manifest = ROOT / "launcher/AndroidManifest.xml"
+once(manifest, 'android:versionCode="291"', 'android:versionCode="292"', "TV launcher versionCode")
+once(manifest, 'android:versionName="2.91"', 'android:versionName="2.92"', "TV launcher versionName")
+manager = ROOT / "lib/services/adb_package_manager.dart"
+once(manager, "  static const bundledLauncherVersion = 291;\n",
+     "  static const bundledLauncherVersion = 292;\n", "Phone bundled launcher version")
+
 # Demo TV provides the same explicit shell completion marker as a real Android TV.
 demo = ROOT / "lib/services/demo_tv.dart"
 once(demo,
