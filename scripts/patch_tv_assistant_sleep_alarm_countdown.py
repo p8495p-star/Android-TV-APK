@@ -185,7 +185,7 @@ public final class SleepTimerReceiver extends BroadcastReceiver {
 
 
 control = launcher / "SleepTimerControlReceiver.java"
-control.write_text(```package com.p8495pstar.tvassistant.launcher;
+control.write_text('''package com.p8495pstar.tvassistant.launcher;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -215,7 +215,7 @@ public final class SleepTimerControlReceiver extends BroadcastReceiver {
         }
     }
 }
-```, encoding="utf-8")
+''', encoding="utf-8")
 
 once(manifest,
 '''        <receiver
@@ -538,6 +538,7 @@ checks = {
     "TV AlarmManager receiver": receiver.is_file() and "setExactAndAllowWhileIdle" in receiver.read_text(encoding="utf-8"),
     "TV alarm receiver manifest": '.SleepTimerReceiver' in manifest.read_text(encoding="utf-8"),
     "internal AlarmManager receiver is not exported": 'android:name=".SleepTimerReceiver"\n            android:exported="false"' in manifest.read_text(encoding="utf-8"),
+    "control receiver source is generated": control.is_file() and "SET_SLEEP_TIMER" in control.read_text(encoding="utf-8"),
     "ADB control receiver requires DUMP": 'android:name=".SleepTimerControlReceiver"\n            android:exported="true"\n            android:permission="android.permission.DUMP"' in manifest.read_text(encoding="utf-8"),
     "ADB timer commands use the protected control receiver": "/.SleepTimerControlReceiver -a " in manager.read_text(encoding="utf-8")
         and "/.SleepTimerReceiver -a " not in manager.read_text(encoding="utf-8"),
