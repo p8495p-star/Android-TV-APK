@@ -104,7 +104,7 @@ command_impl = """        private void command(String c) throws IOException {
 
 """
 region(java, "        private void command(String c) throws IOException {\n",
-       "        /** What this TV can do right now (its «st» line). */\n",
+       "        private void state() throws IOException {\n",
        command_impl, "TV request dispatch and acknowledgement")
 
 once(java,
