@@ -426,7 +426,7 @@ region(manager,
 
       // Redundant TV-side shell timer survives a launcher process stop / AccessibilityService crash.
       final job = 'echo ' + r'$$' + ' > ' + pidFile + '; sleep ' + (minutes * 60).toString()
-          + '; if [ "$(cat ' + pidFile + ' 2>/dev/null)" = ' + r'$$' + ' ]; then '
+          + '; if [ "\\$(cat ' + pidFile + ' 2>/dev/null)" = ' + r'$$' + ' ]; then '
           + 'am broadcast -n ' + launcherPkg + '/.SleepTimerControlReceiver -a '
           + launcherPkg + '.EXPIRE_SLEEP_TIMER >/dev/null 2>&1; sleep 1; input keyevent 223; rm -f ' + pidFile + '; fi';
       await adb.shell('if command -v setsid >/dev/null 2>&1; then setsid sh -c ' + _sq(job)
