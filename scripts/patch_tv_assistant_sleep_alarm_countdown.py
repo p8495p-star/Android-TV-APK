@@ -1,0 +1,504 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(sys.argv[1]).resolve()
+
+def once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if new in source:
+        return
+    if source.count(old) != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor in {path}, got {source.count(old)}")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+def region(path: Path, start: str, end: str, replacement: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if replacement.strip() in source:
+        return
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise SystemExit(f"{label}: expected unique source region in {path}")
+    a = source.index(start)
+    b = source.index(end, a + len(start))
+    if b <= a:
+        raise SystemExit(f"{label}: invalid source region in {path}")
+    path.write_text(source[:a] + replacement.rstrip() + "\n\n" + source[b:], encoding="utf-8")
+
+def add_strings(items):
+    keys_path = ROOT / "tools/l10n/keys.json"
+    keys = json.loads(keys_path.read_text(encoding="utf-8"))
+    langs = json.loads((ROOT / "tools/l10n/langs.json").read_text(encoding="utf-8"))
+    for source, english in items:
+        if source in keys:
+            continue
+        expected = len(keys)
+        for lang in langs:
+            p = ROOT / f"tools/l10n/tr_{lang}.json"
+            values = json.loads(p.read_text(encoding="utf-8"))
+            if len(values) != expected:
+                raise SystemExit(f"{p.name}: expected {expected} rows, got {len(values)}")
+            values.append(english if lang == "en" else "")
+            p.write_text(json.dumps(values, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        keys.append(source)
+    keys_path.write_text(json.dumps(keys, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    import subprocess
+    subprocess.run([sys.executable, str(ROOT / "tools/l10n/gen.py")], cwd=ROOT, check=True)
+
+launcher = ROOT / "launcher/src/com/p8495pstar/tvassistant/launcher"
+manager = ROOT / "lib/services/adb_package_manager.dart"
+screen = ROOT / "lib/screens/remote_screen.dart"
+manifest = ROOT / "launcher/AndroidManifest.xml"
+service = launcher / "HomeKeyService.java"
+state = launcher / "StateProvider.java"
+boot = launcher / "BootReceiver.java"
+
+once(service,
+'''    static volatile HomeKeyService running;''',
+'''    static volatile HomeKeyService running;
+
+    /** Turns the TV screen off from the TV-side sleep timer. */
+    static boolean sleepNow() {
+        HomeKeyService service = running;
+        if (service == null || android.os.Build.VERSION.SDK_INT < 28) {
+            log("sleep timer: AccessibilityService is not available for screen-off");
+            return false;
+        }
+        try {
+            boolean ok = service.performGlobalAction(
+                    android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
+            log("sleep timer: GLOBAL_ACTION_LOCK_SCREEN " + (ok ? "accepted" : "not available"));
+            return ok;
+        } catch (Throwable t) {
+            log("sleep timer: screen-off action failed: " + t);
+            return false;
+        }
+    }''',
+"Add TV-side screen-off action")
+
+receiver = launcher / "SleepTimerReceiver.java"
+receiver.write_text('''package com.p8495pstar.tvassistant.launcher;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+
+/** A TV-owned exact sleep alarm; it is independent of the phone and launcher Activity. */
+public final class SleepTimerReceiver extends BroadcastReceiver {
+    static final String SET_ACTION = "com.p8495pstar.tvassistant.launcher.SET_SLEEP_TIMER";
+    private static final String FIRE_ACTION = "com.p8495pstar.tvassistant.launcher.FIRE_SLEEP_TIMER";
+    private static final String PREFS = "sleep_timer";
+    private static final String DEADLINE = "deadline";
+
+    static long deadline(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(DEADLINE, 0L);
+    }
+
+    private static PendingIntent fireIntent(Context context) {
+        Intent intent = new Intent(context, SleepTimerReceiver.class).setAction(FIRE_ACTION);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(context, 0, intent, flags);
+    }
+
+    private static void schedule(Context context, long at) {
+        Context app = context.getApplicationContext();
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(DEADLINE, at).apply();
+        AlarmManager alarms = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        if (alarms == null) throw new IllegalStateException("AlarmManager is unavailable");
+        PendingIntent pending = fireIntent(app);
+        alarms.cancel(pending);
+        if (at <= 0L) return;
+
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+            } catch (SecurityException e) {
+                // Older / restricted OEM builds may disallow exact alarms. The inexact wakeup
+                // fallback still fires while the TV is idle; the UI countdown uses the deadline.
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+                HomeKeyService.log("sleep timer: exact alarm permission unavailable; using wakeup fallback");
+            }
+        } else if (Build.VERSION.SDK_INT >= 19) {
+            alarms.setExact(AlarmManager.RTC_WAKEUP, at, pending);
+        } else {
+            alarms.set(AlarmManager.RTC_WAKEUP, at, pending);
+        }
+    }
+
+    /** Re-arm a still-pending timer after the TV reboots. */
+    static void restore(Context context) {
+        long at = deadline(context);
+        if (at > 0L) schedule(context, at);
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
+        if (SET_ACTION.equals(intent.getAction())) {
+            long at = intent.getLongExtra("at", 0L);
+            if (at > 0L && at <= System.currentTimeMillis()) {
+                setResultCode(2);
+                return;
+            }
+            try {
+                schedule(context, at);
+                HomeKeyService.log(at > 0L
+                        ? "sleep timer: alarm scheduled for " + at
+                        : "sleep timer: cancelled");
+                setResultCode(1);
+            } catch (Throwable t) {
+                HomeKeyService.log("sleep timer: could not schedule alarm: " + t);
+                setResultCode(2);
+            }
+            return;
+        }
+
+        if (!FIRE_ACTION.equals(intent.getAction())) return;
+        long at = deadline(context);
+        if (at <= 0L) return;
+        long left = at - System.currentTimeMillis();
+        if (left > 1000L) {
+            try {
+                schedule(context, at);
+                HomeKeyService.log("sleep timer: alarm arrived early; re-armed");
+            } catch (Throwable t) {
+                HomeKeyService.log("sleep timer: could not re-arm alarm: " + t);
+            }
+            return;
+        }
+
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(DEADLINE).apply();
+        Prefs prefs = new Prefs(context);
+        if (prefs.hasSleepPin()) {
+            prefs.setSleepLockActive(true);
+            HomeKeyService service = HomeKeyService.running;
+            if (service != null) service.updateKeyFilter();
+        } else {
+            HomeKeyService.log("sleep timer: no PIN is configured; screen will sleep without PIN lock");
+        }
+
+        boolean screenOff = HomeKeyService.sleepNow();
+        if (!screenOff && prefs.hasSleepPin()) {
+            SleepLockActivity.show(context, "sleep timer");
+        }
+        HomeKeyService.log("sleep timer: expired; screen-off action " + (screenOff ? "accepted" : "not available"));
+    }
+}
+''', encoding="utf-8")
+
+once(manifest,
+'''        <receiver
+            android:name=".ConfigReceiver"''',
+'''        <receiver
+            android:name=".SleepTimerReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <receiver
+            android:name=".ConfigReceiver"''',
+"Register TV-side sleep alarm receiver")
+
+once(state,
+'''            c.addRow(new Object[]{"sleepLocked", p.sleepLockActive() ? 1 : 0});''',
+'''            c.addRow(new Object[]{"sleepLocked", p.sleepLockActive() ? 1 : 0});
+            c.addRow(new Object[]{"sleepTimerAt", SleepTimerReceiver.deadline(getContext())});''',
+"Expose the saved timer deadline to the phone")
+
+once(boot,
+'''        final Context app = c.getApplicationContext();''',
+'''        final Context app = c.getApplicationContext();
+        SleepTimerReceiver.restore(app);''',
+"Restore TV timer after reboot")
+
+region(manager,
+'''  /// The timer and PIN state stay on the TV after the phone disconnects.
+  Future<bool?> sleepLockActive(TvDevice device) async {''',
+'''  /// Fully uninstall an app the owner installed.''',
+'''  Future<bool?> sleepLockActive(TvDevice device) async {
+    final adb = AdbClient.open(host: device.ipAddress, port: device.port);
+    try {
+      await adb.connect();
+      final out = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+      final match = RegExp(r'key=sleepLocked, value=([01])').firstMatch(out);
+      return match == null ? null : match.group(1) == '1';
+    } catch (_) {
+      return null;
+    } finally {
+      adb.close();
+    }
+  }
+
+  /// The deadline is stored on the TV, so the phone can restore its countdown after reopening.
+  Future<int?> sleepTimerAt(TvDevice device) async {
+    final adb = AdbClient.open(host: device.ipAddress, port: device.port);
+    try {
+      await adb.connect();
+      final out = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+      final match = RegExp(r'key=sleepTimerAt, value=(\\d+)').firstMatch(out);
+      final at = match == null ? null : int.tryParse(match.group(1)!);
+      return at != null && at > 0 ? at : null;
+    } catch (_) {
+      return null;
+    } finally {
+      adb.close();
+    }
+  }
+
+  /// The TV's AlarmManager owns the deadline; it survives disconnecting or minimizing the phone app.
+  Future<void> sleepTimer(TvDevice device, int minutes, {String? pin}) async {
+    const allowed = [1, 5, 10, 15, 20, 25, 30, 40, 50, 60];
+    if (minutes < 0 || (minutes > 0 && !allowed.contains(minutes))) {
+      throw AdbException('Недопустимое время таймера.');
+    }
+    if (minutes > 0 && pin != null && !RegExp(r'^[0-9]{4}$').hasMatch(pin)) {
+      throw AdbException('Введите ровно 4 цифры PIN-кода.');
+    }
+
+    final adb = AdbClient.open(host: device.ipAddress, port: device.port);
+    try {
+      await adb.connect();
+      final installed = await _launcherVer(adb);
+      if (installed < bundledLauncherVersion) {
+        final apk = await bundledLauncherApk();
+        if (apk == null) {
+          throw AdbException('В приложении нет встроенного лаунчера 2.95. Обновите TV Assistant.');
+        }
+        final result = await _installOne(adb, apk, const Duration(seconds: 90), flags: '-r');
+        if (!result.contains('Success')) {
+          throw AdbException(_installError(result, launcher: true));
+        }
+        // Updating the launcher restarts its process. BootReceiver restores its Accessibility
+        // service; wait for it before accepting a timer that must lock the TV on wake.
+        var ready = false;
+        for (var attempt = 0; attempt < 20; attempt++) {
+          final current = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+          if (RegExp(r'key=sleepServiceRunning, value=1').hasMatch(current)) {
+            ready = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        if (!ready) {
+          throw AdbException('Лаунчер обновлён до 2.95, но служба «Кнопка Домой» ещё не запущена. Проверьте специальные возможности ТВ.');
+        }
+      }
+
+      if (minutes == 0) {
+        final cancel = await adb.shell('am broadcast -n ' + launcherPkg
+            + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at 0 2>&1');
+        if (!cancel.contains('result=1')) {
+          throw AdbException('Телевизор не подтвердил отмену таймера: ' + cancel.trim());
+        }
+        return;
+      }
+
+      var state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+      if (!RegExp(r'key=sleepServiceRunning, value=1').hasMatch(state)) {
+        throw AdbException('Для PIN-блокировки запустите службу «Кнопка Домой» в специальных возможностях ТВ.');
+      }
+      if (!RegExp(r'key=sleepFilterCapable, value=1').hasMatch(state)) {
+        throw AdbException('Этот телевизор не разрешает лаунчеру перехватывать кнопки пульта.');
+      }
+      final enabled = await adb.shell('settings get secure enabled_accessibility_services');
+      if (!enabled.split(':').any(_isHomeKeyService)) {
+        throw AdbException('Включите службу «Кнопка Домой» в настройках специальных возможностей телевизора.');
+      }
+
+      if (pin != null) {
+        final applied = await adb.shell('am broadcast -n ' + launcherPkg + '/.ConfigReceiver -a '
+            + launcherPkg + '.APPLY --es sleepPin ' + _sq(pin) + ' 2>&1');
+        if (!applied.contains('result=1')) {
+          throw AdbException('Не удалось сохранить PIN-код на телевизоре: ' + applied.trim());
+        }
+        state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+      }
+      if (!RegExp(r'key=sleepPinSet, value=1').hasMatch(state)) {
+        throw AdbException('Сначала задайте 4-значный код в Пульте → Таймер выключения.');
+      }
+
+      final at = DateTime.now().millisecondsSinceEpoch + minutes * 60 * 1000;
+      final scheduled = await adb.shell('am broadcast -n ' + launcherPkg
+          + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at '
+          + at.toString() + ' 2>&1');
+      if (!scheduled.contains('result=1')) {
+        throw AdbException('Телевизор не подтвердил запуск таймера: ' + scheduled.trim());
+      }
+      final confirmed = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+      if (!confirmed.contains('key=sleepTimerAt, value=' + at.toString())) {
+        throw AdbException('Таймер не сохранился на телевизоре. Повторите установку.');
+      }
+    } finally {
+      adb.close();
+    }
+  }
+
+''',
+"Replace detached shell timer with TV AlarmManager timer")
+
+once(screen,
+'''class _RemoteScreenState extends ConsumerState<RemoteScreen> {''',
+'''class _RemoteScreenState extends ConsumerState<RemoteScreen> with WidgetsBindingObserver {''',
+"Observe app resume to restore the countdown")
+once(screen,
+'''  DateTime? _sleepAt;
+  String? _busy;''',
+'''  DateTime? _sleepAt;
+  Timer? _sleepTicker;
+  String? _sleepTv;
+  bool _sleepFetchBusy = false;
+  String? _busy;''',
+"Add restored timer state")
+once(screen,
+'''    super.initState();
+    _notices = ref.read(remoteProvider.notifier).notices.listen(_snack);''',
+'''    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _sleepTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _sleepAt != null) setState(() {});
+    });
+    _notices = ref.read(remoteProvider.notifier).notices.listen(_snack);''',
+"Start live countdown ticker")
+once(screen,
+'''  @override
+  void dispose() {
+    RemoteLayout.current.removeListener(_onLayout);''',
+'''  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final tv = ref.read(currentTvProvider);
+      if (tv != null) _refreshSleepTimer(tv);
+    }
+  }
+
+  Future<void> _refreshSleepTimer(TvDevice tv) async {
+    if (_sleepFetchBusy || _sleepTv == tv.id) return;
+    _sleepFetchBusy = true;
+    try {
+      final at = await ref.read(adbServiceProvider).sleepTimerAt(tv);
+      if (!mounted || ref.read(currentTvProvider)?.id != tv.id) return;
+      setState(() {
+        _sleepTv = tv.id;
+        _sleepAt = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+        _sleepMin = at == null ? 0 : ((_sleepAt!.difference(DateTime.now()).inSeconds + 59) ~/ 60).clamp(0, 60);
+      });
+    } catch (e) {
+      AppLog.error('sleep timer status', e);
+    } finally {
+      _sleepFetchBusy = false;
+    }
+  }
+
+  String _sleepRemaining() {
+    final at = _sleepAt;
+    if (at == null) return '';
+    final seconds = at.difference(DateTime.now()).inSeconds.clamp(0, 359999);
+    final h = seconds ~/ 3600;
+    final m = (seconds % 3600) ~/ 60;
+    final s = seconds % 60;
+    String two(int value) => value.toString().padLeft(2, '0');
+    return h > 0 ? two(h) + ':' + two(m) + ':' + two(s) : two(m) + ':' + two(s);
+  }
+
+  Widget _sleepCountdown() => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: AppColors.bgCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.cardBd),
+        ),
+        child: Row(children: [
+          Icon(Icons.bedtime_rounded, color: AppColors.accent, size: 19),
+          const Gap(9),
+          Expanded(child: Text(tr('До выключения: {0}', [_sleepRemaining()]),
+              style: TextStyle(color: AppColors.fg, fontWeight: FontWeight.w600))),
+          TextButton(onPressed: () {
+            final tv = ref.read(currentTvProvider);
+            if (tv != null) _sleep(tv);
+          }, child: Text(tr('Изменить'))),
+        ]),
+      );
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sleepTicker?.cancel();
+    RemoteLayout.current.removeListener(_onLayout);''',
+"Restore countdown on resume and render visible status")
+once(screen,
+'''    final tv = ref.watch(currentTvProvider);
+    final rs = ref.watch(remoteProvider);''',
+'''    final tv = ref.watch(currentTvProvider);
+    if (tv != null && _sleepTv != tv.id && !_sleepFetchBusy) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshSleepTimer(tv);
+      });
+    }
+    final rs = ref.watch(remoteProvider);''',
+"Load timer deadline when TV selection changes")
+once(screen,
+'''            child: Column(children: [
+              // 1.3.305: the TV's card is a block too; hidden, it still comes back to say what is wrong''',
+'''            child: Column(children: [
+              if (_sleepAt != null) _sleepCountdown(),
+              // 1.3.305: the TV's card is a block too; hidden, it still comes back to say what is wrong''',
+"Show a persistent visible countdown")
+once(screen,
+'''            label: _sleepAt == null ? tr('Таймер сна') : tr('{0} мин', ['$_sleepMin']),''',
+'''            label: _sleepAt == null ? tr('Таймер сна') : _sleepRemaining(),''',
+"Show seconds on the timer button")
+once(screen,
+'''      await ref.read(adbServiceProvider).sleepTimer(tv, pick!, pin: pick == 0 ? null : pinValue);
+      _showCommandReply(const RemoteCommandReply(true, true));
+      setState(() {
+        _sleepMin = pick!;
+        _sleepAt = pick == 0 ? null : DateTime.now().add(Duration(minutes: pick!));
+      });''',
+'''      final adb = ref.read(adbServiceProvider);
+      await adb.sleepTimer(tv, pick!, pin: pick == 0 ? null : pinValue);
+      final at = await adb.sleepTimerAt(tv);
+      _showCommandReply(const RemoteCommandReply(true, true));
+      setState(() {
+        _sleepTv = tv.id;
+        _sleepMin = pick!;
+        _sleepAt = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+      });''',
+"Use TV-saved deadline after scheduling")
+
+add_strings([
+    ("До выключения: {0}", "Time until TV turns off: {0}"),
+    ("Изменить", "Change"),
+])
+
+once(manifest, 'android:versionCode="294"', 'android:versionCode="295"', "TV launcher versionCode")
+once(manifest, 'android:versionName="2.94"', 'android:versionName="2.95"', "TV launcher versionName")
+once(manager, "  static const bundledLauncherVersion = 294;\n",
+     "  static const bundledLauncherVersion = 295;\n", "Phone bundled launcher version")
+
+checks = {
+    "TV AlarmManager receiver": receiver.is_file() and "setExactAndAllowWhileIdle" in receiver.read_text(encoding="utf-8"),
+    "TV alarm receiver manifest": ".SleepTimerReceiver" in manifest.read_text(encoding="utf-8"),
+    "TV-side screen-off action": "GLOBAL_ACTION_LOCK_SCREEN" in service.read_text(encoding="utf-8"),
+    "restored alarm after reboot": "SleepTimerReceiver.restore(app)" in boot.read_text(encoding="utf-8"),
+    "TV deadline exposed": "sleepTimerAt" in state.read_text(encoding="utf-8"),
+    "detached shell timer removed": "_sleepPid" not in manager.read_text(encoding="utf-8"),
+    "TV deadline query": "Future<int?> sleepTimerAt" in manager.read_text(encoding="utf-8"),
+    "automatic launcher update": "_installOne(adb, apk" in manager.read_text(encoding="utf-8"),
+    "countdown ticker": "_sleepTicker = Timer.periodic" in screen.read_text(encoding="utf-8"),
+    "refresh on resume": "didChangeAppLifecycleState" in screen.read_text(encoding="utf-8"),
+    "visible countdown": "_sleepCountdown()" in screen.read_text(encoding="utf-8"),
+    "timer deadline restored from TV": "sleepTimerAt(tv)" in screen.read_text(encoding="utf-8"),
+    "launcher version 2.95": 'android:versionCode="295"' in manifest.read_text(encoding="utf-8")
+        and "bundledLauncherVersion = 295" in manager.read_text(encoding="utf-8"),
+}
+failed = [name for name, ok in checks.items() if not ok]
+if failed:
+    raise SystemExit("TV sleep timer patch failed checks: " + ", ".join(failed))
+print("TV sleep timer fixed: AlarmManager on TV, automatic launcher update, restored countdown and screen-off via AccessibilityService.")
