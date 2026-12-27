@@ -496,13 +496,17 @@ once(manager,
 "Include ADB endpoint in connection failures")
 
 once(manager,
-'''          '${st['passport'] == null ? '' : 'passport: ${st['passport']}\\n'}'
-          '${lines.join('\\n')}\\n' ''',
-'''          '${st['passport'] == null ? '' : 'passport: ${st['passport']}\\n'}'
-          '--- sleep timer diagnostics ---\\n'
-          + (timerDiag.isEmpty ? 'no diagnostic output' : timerDiag) + '\\n'
-          '${lines.join('\\n')}\\n' ''',
-"Include raw sleep timer diagnosis in the problem report")
+'''          .toList();
+      // a firmware that switches the service straight back off (T95 / be311 box): did it crash,''',
+'''          .toList();
+      lines.add('--- sleep timer diagnostics ---');
+      if (timerDiag.isEmpty) {
+          lines.add('no diagnostic output');
+      } else {
+          lines.addAll(timerDiag.split('\\n').map((line) => 'timer: $line'));
+      }
+      // a firmware that switches the service straight back off (T95 / be311 box): did it crash,''',
+"Append the raw sleep timer diagnostic commands to the existing report lines")
 
 once(screen,
 '''class _RemoteScreenState extends ConsumerState<RemoteScreen> {''',
