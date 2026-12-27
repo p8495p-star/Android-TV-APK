@@ -427,7 +427,7 @@ once(noadb,
 
 # Main remote controller: one stream carries both confirmations and explicit rejection.
 remote = ROOT / "lib/state/remote.dart"
-once(remote, "enum PowerResult { sent, wol, unreachable }\n\nclass RemoteState {\n",
+once(remote, "enum PowerResult { sent, wol, unreachable, needsPair }\n\nclass RemoteState {\n",
 """enum PowerResult { sent, wol, unreachable }
 
 class RemoteCommandReply {
@@ -438,6 +438,11 @@ class RemoteCommandReply {
 
 class RemoteState {
 """, "Remote result type")
+once(remote,
+"""  static const power = 26, input = 178, recents = 187, settings = 176;
+""",
+"""  static const power = 26, tvPower = 177, input = 178, recents = 187, settings = 176;
+""", "TV_POWER key code")
 once(remote,
 """  final _notices = StreamController<String>.broadcast();
 
