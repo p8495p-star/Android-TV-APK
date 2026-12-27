@@ -89,6 +89,24 @@ once(service,
     }''',
 "Add TV-side screen-off action")
 
+once(service,
+'''        running = this;
+        // 2.39: the kids' time (KidsTime) counted and watched from here''',
+'''        running = this;
+        SleepTimerReceiver.restore(this);
+        // 2.39: the kids' time (KidsTime) counted and watched from here''',
+"Recover timer when AccessibilityService reconnects")
+
+once(service,
+'''            @Override public void onReceive(Context c, Intent i) {
+                refreshStockHomes();
+                arm(60_000);''',
+'''            @Override public void onReceive(Context c, Intent i) {
+                refreshStockHomes();
+                SleepTimerReceiver.restore(HomeKeyService.this);
+                arm(60_000);''',
+"Recover timer when TV screen turns on")
+
 receiver = launcher / "SleepTimerReceiver.java"
 receiver.write_text('''package com.p8495pstar.tvassistant.launcher;
 
@@ -141,10 +159,45 @@ public final class SleepTimerReceiver extends BroadcastReceiver {
         }
     }
 
-    /** Re-arm a still-pending timer after the TV reboots. */
+    /** Re-arm a pending timer or expire it after the AccessibilityService reconnects. */
     static void restore(Context context) {
         long at = deadline(context);
-        if (at > 0L) schedule(context, at);
+        if (at <= 0L) return;
+        if (at <= System.currentTimeMillis() + 1000L) {
+            if (HomeKeyService.running == null) {
+                HomeKeyService.log("sleep timer: expired while service offline; waiting for service reconnect");
+                return;
+            }
+            HomeKeyService.log("sleep timer: recovering an expired timer after service reconnect");
+            expire(context, "service reconnect");
+            return;
+        }
+        try {
+            schedule(context, at);
+        } catch (Throwable t) {
+            HomeKeyService.log("sleep timer: could not restore alarm: " + t);
+        }
+    }
+
+    /** Idempotent expiry path shared by AlarmManager and the ADB shell fallback. */
+    static void expire(Context context, String reason) {
+        long at = deadline(context);
+        if (at <= 0L || at > System.currentTimeMillis() + 1000L) return;
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(DEADLINE).apply();
+        Prefs prefs = new Prefs(context);
+        if (prefs.hasSleepPin()) {
+            prefs.setSleepLockActive(true);
+            HomeKeyService service = HomeKeyService.running;
+            if (service != null) service.updateKeyFilter();
+        } else {
+            HomeKeyService.log("sleep timer: no PIN is configured; screen will sleep without PIN lock");
+        }
+        boolean screenOff = HomeKeyService.sleepNow();
+        if (!screenOff && prefs.hasSleepPin()) {
+            SleepLockActivity.show(context, reason);
+        }
+        HomeKeyService.log("sleep timer: expired (" + reason + "); screen-off action "
+                + (screenOff ? "accepted" : "not available"));
     }
 
     @Override
@@ -164,21 +217,7 @@ public final class SleepTimerReceiver extends BroadcastReceiver {
             return;
         }
 
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(DEADLINE).apply();
-        Prefs prefs = new Prefs(context);
-        if (prefs.hasSleepPin()) {
-            prefs.setSleepLockActive(true);
-            HomeKeyService service = HomeKeyService.running;
-            if (service != null) service.updateKeyFilter();
-        } else {
-            HomeKeyService.log("sleep timer: no PIN is configured; screen will sleep without PIN lock");
-        }
-
-        boolean screenOff = HomeKeyService.sleepNow();
-        if (!screenOff && prefs.hasSleepPin()) {
-            SleepLockActivity.show(context, "sleep timer");
-        }
-        HomeKeyService.log("sleep timer: expired; screen-off action " + (screenOff ? "accepted" : "not available"));
+        expire(context, "AlarmManager");
     }
 }
 ''', encoding="utf-8")
@@ -194,10 +233,17 @@ import android.content.Intent;
 /** Privileged ADB entry point; actual AlarmManager delivery uses the private receiver. */
 public final class SleepTimerControlReceiver extends BroadcastReceiver {
     private static final String SET_ACTION = "com.p8495pstar.tvassistant.launcher.SET_SLEEP_TIMER";
+    private static final String EXPIRE_ACTION = "com.p8495pstar.tvassistant.launcher.EXPIRE_SLEEP_TIMER";
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent == null || !SET_ACTION.equals(intent.getAction())) return;
+        if (intent == null) return;
+        if (EXPIRE_ACTION.equals(intent.getAction())) {
+            SleepTimerReceiver.expire(context, "ADB shell fallback");
+            setResultCode(1);
+            return;
+        }
+        if (!SET_ACTION.equals(intent.getAction())) return;
         long at = intent.getLongExtra("at", 0L);
         if (at > 0L && at <= System.currentTimeMillis()) {
             setResultCode(2);
@@ -325,7 +371,12 @@ region(manager,
         }
       }
 
+      const pidFile = '/data/local/tmp/tvassistant_sleep_timer.pid';
+      final stopFallback = 'if [ -f ' + pidFile + ' ]; then p=' + r'$(cat ' + pidFile + ')'
+          + '; kill -TERM -' + r'$p' + ' 2>/dev/null || kill -TERM ' + r'$p'
+          + ' 2>/dev/null; fi; rm -f ' + pidFile;
       if (minutes == 0) {
+        await adb.shell(stopFallback);
         final cancel = await adb.shell('am broadcast -n ' + launcherPkg
             + '/.SleepTimerControlReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at 0 2>&1');
         final cancelled = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
@@ -334,6 +385,7 @@ region(manager,
         }
         return;
       }
+      await adb.shell(stopFallback);
 
       var state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
       if (!RegExp(r'key=sleepServiceRunning, value=1').hasMatch(state)) {
@@ -371,6 +423,17 @@ region(manager,
       if (!confirmed.contains('key=sleepTimerAt, value=' + at.toString())) {
         throw AdbException('Таймер не сохранился на телевизоре. Повторите установку.');
       }
+
+      // Redundant TV-side shell timer survives a launcher process stop / AccessibilityService crash.
+      final job = 'echo ' + r'$' + ' > ' + pidFile + '; sleep ' + (minutes * 60).toString()
+          + '; am broadcast -n ' + launcherPkg + '/.SleepTimerControlReceiver -a '
+          + launcherPkg + '.EXPIRE_SLEEP_TIMER >/dev/null 2>&1'
+          + '; sleep 1; input keyevent 223; rm -f ' + pidFile;
+      await adb.shell('if command -v setsid >/dev/null 2>&1; then setsid sh -c ' + _sq(job)
+          + ' >/dev/null 2>&1 < /dev/null & else nohup sh -c ' + _sq(job)
+          + ' >/dev/null 2>&1 < /dev/null & fi');
+      // Keep AlarmManager as the primary wakeup. The shell job is a fallback for Xiaomi firmware
+      // that force-stops the launcher package while the countdown is running.
     } finally {
       adb.close();
     }
@@ -520,8 +583,13 @@ once(screen,
       setState(() {
         _sleepTv = tv.id;
         _sleepMin = pick!;
-        _sleepAt = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
-      });''',
+        _sleepAt = pick == 0 ? null : (at == null
+            ? DateTime.now().add(Duration(minutes: pick!))
+            : DateTime.fromMillisecondsSinceEpoch(at));
+      });
+      _snack(pick == 0
+          ? tr('Таймер сна отменён.')
+          : tr('До выключения: {0}', [_sleepRemaining()]));''',
 "Use TV-saved deadline after scheduling")
 
 add_strings([
