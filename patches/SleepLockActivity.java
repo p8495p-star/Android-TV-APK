@@ -121,7 +121,10 @@ public final class SleepLockActivity extends Activity {
         }
         setContentView(root);
         root.post(() -> {
-            if (root.getChildCount() > 4) root.getChildAt(4).requestFocus();
+            if (root.getChildCount() > 4 && root.getChildAt(4) instanceof LinearLayout) {
+                LinearLayout firstRow = (LinearLayout) root.getChildAt(4);
+                if (firstRow.getChildCount() > 0) firstRow.getChildAt(0).requestFocus();
+            }
         });
     }
 
