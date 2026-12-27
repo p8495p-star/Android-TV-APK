@@ -636,57 +636,6 @@ failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("Sleep timer PIN patch failed checks: " + ", ".join(failed))
 print("Sleep timer PIN lock patched: TV-side timer, hashed four-digit PIN, restricted TV/phone remote and keypad.")
-).hasMatch(pin)) {
-      throw AdbException('Введите ровно 4 цифры PIN-кода.');
-    }
-
-    final adb = AdbClient.open(host: device.ipAddress, port: device.port);
-    try {
-      await adb.connect();
-      final pidFile = _sleepPid;
-      if (minutes == 0) {
-        await adb.shell('[ -f ' + pidFile + ' ] && kill \\$(cat ' + pidFile + ') 2>/dev/null; rm -f ' + pidFile);
-        return;
-      }
-
-      final installed = await _launcherVer(adb);
-      if (installed < bundledLauncherVersion) {
-        throw AdbException('Для таймера с PIN обновите лаунчер телевизора до версии 2.94.');
-      }
-      final state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
-      if (!RegExp(r'key=sleepServiceRunning, value=1').hasMatch(state)) {
-        throw AdbException('Для PIN-блокировки запустите службу «Кнопка Домой» в лаунчере телевизора.');
-      }
-      if (!RegExp(r'key=sleepFilterCapable, value=1').hasMatch(state)) {
-        throw AdbException('Этот телевизор не разрешает лаунчеру перехватывать кнопки пульта.');
-      }
-      final enabled = await adb.shell('settings get secure enabled_accessibility_services');
-      if (!enabled.split(':').any(_isHomeKeyService)) {
-        throw AdbException('Включите службу «Кнопка Домой» в настройках специальных возможностей телевизора.');
-      }
-
-      await adb.shell('am broadcast -n ' + launcherPkg + '/.ConfigReceiver -a ' + launcherPkg
-          + '.APPLY --es sleepPin ' + _sq(pin!));
-      final saved = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
-      if (!RegExp(r'key=sleepPinSet, value=1').hasMatch(saved)) {
-        throw AdbException('Телевизор не подтвердил сохранение PIN-кода. Таймер не запущен.');
-      }
-
-      await adb.shell('[ -f ' + pidFile + ' ] && kill \\$(cat ' + pidFile + ') 2>/dev/null; rm -f ' + pidFile);
-      final seconds = minutes * 60;
-      final job = 'echo \\$\\$ > ' + pidFile + '; sleep ' + seconds.toString()
-          + '; rm -f ' + pidFile + '; am broadcast -n ' + launcherPkg
-          + '/.ConfigReceiver -a ' + launcherPkg + '.SLEEP_LOCK >/dev/null 2>&1; sleep 1; input keyevent 223';
-      await adb.shell('if command -v setsid >/dev/null 2>&1; then setsid sh -c ' + _sq(job)
-          + ' >/dev/null 2>&1 < /dev/null & else nohup sh -c ' + _sq(job)
-          + ' >/dev/null 2>&1 < /dev/null & fi');
-    } finally {
-      adb.close();
-    }
-  }
-
-''',
-"Replace sleep timer with TV-side PIN lock")
 
 once(screen,
 '''  int _sleepMin = 0;
