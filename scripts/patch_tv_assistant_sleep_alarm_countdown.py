@@ -440,7 +440,69 @@ region(manager,
   }
 
 ''',
-"Replace detached shell timer with TV AlarmManager timer")
+ "Replace detached shell timer with TV AlarmManager timer")
+
+once(manager,
+'''static bool _isHomeKeyService(String s) => s == _homeKeyService || s == '$launcherPkg/.HomeKeyService';''',
+'''static bool _isHomeKeyService(String s) {
+    final value = s.trim();
+    if (value == _homeKeyService || value == '$launcherPkg/.HomeKeyService') return true;
+    final parts = value.split('/');
+    if (parts.length != 2 || parts.first != launcherPkg) return false;
+    final cls = parts.last;
+    return cls == 'HomeKeyService' || cls == '.HomeKeyService'
+        || cls == '$launcherPkg.HomeKeyService'
+        || cls.endsWith('.HomeKeyService');
+  }''',
+"Normalize Android OEM accessibility component names")
+
+once(manager,
+'''      final enabled = await adb.shell('settings get secure enabled_accessibility_services');
+      if (!enabled.split(':').any(_isHomeKeyService)) {
+        throw AdbException('Включите службу «Кнопка Домой» в настройках специальных возможностей телевизора.');
+      }''',
+'''      final enabled = (await adb.shell('settings get secure enabled_accessibility_services')).trim();
+      final listed = enabled.split(':').map((s) => s.trim()).any(_isHomeKeyService);
+      // The StateProvider already confirmed sleepServiceRunning=1 above. A live, bound
+      // AccessibilityService is authoritative; some Android TV OEMs serialize its component
+      // differently in enabled_accessibility_services. Record the mismatch instead of blocking
+      // the timer with a misleading "enable service" message.
+      if (!listed) {
+        AppLog.error('sleep timer service state',
+            'HomeKeyService reports running, but enabled_accessibility_services did not match: ' + enabled);
+      }''',
+"Trust a live AccessibilityService instead of exact setting-string match")
+
+once(manager,
+'''      final out = await sh('logcat -d -s TV AssistantHome:I 2>/dev/null | grep -v "^-" | tail -12');''',
+'''      final timerDiag = (await sh(
+          'echo ADB endpoint ' + device.ipAddress + ':5555; '
+          'echo accessibility_enabled; settings get secure accessibility_enabled; '
+          'echo enabled_accessibility_services; settings get secure enabled_accessibility_services; '
+          'echo launcher_sleep_state; content query --uri content://$launcherPkg.state/settings 2>/dev/null | grep -E "sleepServiceRunning|sleepFilterCapable|sleepPinSet|sleepLocked|sleepTimerAt"; '
+          'echo accessibility_bound; dumpsys accessibility 2>/dev/null | grep -iE "bound services|$launcherPkg|HomeKeyService|crashed" | head -8; '
+          'echo activity_service; dumpsys activity services $launcherPkg/.HomeKeyService 2>/dev/null | grep -iE "ServiceRecord|app=ProcessRecord|isBinderAlive|startRequested" | head -8; '
+          'echo package_components; dumpsys package $launcherPkg 2>/dev/null | grep -iE "HomeKeyService|SleepTimerReceiver|SleepTimerControlReceiver|stopped=" | head -14; '
+          'echo alarm_entries; dumpsys alarm 2>/dev/null | grep -i "$launcherPkg" | tail -6; '
+          'echo fallback_pid; cat /data/local/tmp/tvassistant_sleep_timer.pid 2>/dev/null; '
+          'echo tv_epoch; date +%s',
+          15)).trim();
+      final out = await sh('logcat -d -s TV AssistantHome:I 2>/dev/null | grep -v "^-" | tail -12');''',
+"Add direct TV-side sleep timer diagnostic commands")
+
+once(manager,
+'''      return '--- launcher: no answer from the TV ($m) ---\\\\n';''',
+'''      return '--- launcher: no answer from TV at ' + device.ipAddress + ':5555 (' + m + ') ---\\\\n';''',
+"Include ADB endpoint in connection failures")
+
+once(manager,
+'''          '${st['passport'] == null ? '' : 'passport: ${st['passport']}\\n'}'
+          '${lines.join('\\n')}\\n' ''',
+'''          '${st['passport'] == null ? '' : 'passport: ${st['passport']}\\n'}'
+          '--- sleep timer diagnostics ---\\n'
+          + (timerDiag.isEmpty ? 'no diagnostic output' : timerDiag) + '\\n'
+          '${lines.join('\\n')}\\n' ''',
+"Include raw sleep timer diagnosis in the problem report")
 
 once(screen,
 '''class _RemoteScreenState extends ConsumerState<RemoteScreen> {''',
@@ -616,6 +678,10 @@ checks = {
     "TV-owned timer replaced detached shell timer": "Future<void> sleepTimer(TvDevice device, int minutes, {String? pin})" in manager.read_text(encoding="utf-8")
         and ".SET_SLEEP_TIMER" in manager.read_text(encoding="utf-8"),
     "TV deadline query": "Future<int?> sleepTimerAt" in manager.read_text(encoding="utf-8"),
+    "OEM accessibility component normalization": "final value = s.trim();" in manager.read_text(encoding="utf-8"),
+    "timer checks live service, not only raw setting": "HomeKeyService reports running" in manager.read_text(encoding="utf-8"),
+    "deep sleep timer diagnostics": "sleepFilterCapable" in manager.read_text(encoding="utf-8")
+        and "dumpsys alarm" in manager.read_text(encoding="utf-8"),
     "automatic launcher update": "_installOne(adb, apk" in manager.read_text(encoding="utf-8"),
     "countdown ticker": "_sleepTicker = Timer.periodic" in screen.read_text(encoding="utf-8"),
     "refresh on resume": "didChangeAppLifecycleState" in screen.read_text(encoding="utf-8"),
