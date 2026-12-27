@@ -251,7 +251,7 @@ def region(path: Path, start: str, end: str, replacement: str, label: str) -> No
     path.write_text(source[:a] + replacement.rstrip() + "\n\n" + source[b:], encoding="utf-8")
 
 activity = launcher / "SleepLockActivity.java"
-activity.write_text((ROOT / "patches/SleepLockActivity.java").read_text(encoding="utf-8"), encoding="utf-8")
+activity.write_text((Path(__file__).resolve().parent.parent / "patches/SleepLockActivity.java").read_text(encoding="utf-8"), encoding="utf-8")
 
 once(manifest,
 '''        <activity
