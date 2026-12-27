@@ -15,13 +15,16 @@ def once(path: Path, old: str, new: str, label: str) -> None:
         raise SystemExit(f"{label}: expected exactly one anchor in {path}, got {source.count(old)}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-def remove_once(path: Path, old: str, label: str) -> None:
+def remove_line_once(path: Path, line: str, label: str) -> None:
     source = path.read_text(encoding="utf-8")
-    if old not in source:
+    rows = source.splitlines(keepends=True)
+    matches = [i for i, row in enumerate(rows) if row.strip() == line]
+    if not matches:
         return
-    if source.count(old) != 1:
-        raise SystemExit(f"{label}: expected exactly one anchor in {path}, got {source.count(old)}")
-    path.write_text(source.replace(old, "", 1), encoding="utf-8")
+    if len(matches) != 1:
+        raise SystemExit(f"{label}: expected one matching line in {path}, got {len(matches)}")
+    del rows[matches[0]]
+    path.write_text("".join(rows), encoding="utf-8")
 
 def region(path: Path, start: str, end: str, replacement: str, label: str) -> None:
     source = path.read_text(encoding="utf-8")
@@ -224,10 +227,8 @@ once(boot,
         SleepTimerReceiver.restore(app);''',
 "Restore TV timer after reboot")
 
-remove_once(manager,
-'''  static const _sleepPid = '/data/local/tmp/tvcleanzer_sleep';
-
-''',
+remove_line_once(manager,
+"static const _sleepPid = '/data/local/tmp/tvcleanzer_sleep';",
 "Remove obsolete detached shell timer PID")
 
 region(manager,
