@@ -829,6 +829,30 @@ once(screen,
       setState(() {
 """, "Acknowledge successful TV sleep-timer commands");
 
+# Regression test: batched key presses and the following text command each receive a TV result.
+test = ROOT / "test/remote_batch_test.dart"
+once(test,
+"""    final ip = DemoTv.device().id;
+    for (var i = 0; i < 5; i++) {
+      r.key(ip, Keys.right);
+    }
+    await r.text(ip, 'ok'); // runs after the keys
+    expect(r.state.status, RemoteStatus.ready);
+""",
+"""    final ip = DemoTv.device().id;
+    final replies = <RemoteCommandReply>[];
+    final subscription = r.commandReplies.listen(replies.add);
+    for (var i = 0; i < 5; i++) {
+      r.key(ip, Keys.right);
+    }
+    await r.text(ip, 'ok'); // runs after the keys
+    await Future<void>.delayed(Duration.zero);
+    expect(r.state.status, RemoteStatus.ready);
+    expect(replies, hasLength(2)); // one acknowledgement for the batched keys, one for text
+    expect(replies.every((reply) => reply.acknowledged && reply.success), isTrue);
+    await subscription.cancel();
+""", "Test TV acknowledgements for batched key and text commands");
+
 add_strings([
     ("Телевизор подтвердил выполнение", "The TV confirmed the command was executed"),
     ("Команда отправлена — подтверждение ТВ недоступно", "Command sent — TV acknowledgement is unavailable"),
