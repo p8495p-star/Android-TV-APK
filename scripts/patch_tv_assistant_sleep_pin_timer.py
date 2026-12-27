@@ -309,7 +309,7 @@ region(manager,
     if (minutes < 0 || (minutes > 0 && !allowed.contains(minutes))) {
       throw AdbException('Недопустимое время таймера.');
     }
-    if (minutes > 0 && pin != null && !RegExp(r'^[0-9]{4}
+    if (minutes > 0 && pin != null && !RegExp(r'^[0-9]{4}$').hasMatch(pin)) {
       throw AdbException('Введите ровно 4 цифры PIN-кода.');
     }
 
