@@ -42,6 +42,77 @@ once(java, "import java.util.Map;\n",
      "import java.util.Map;\nimport java.util.concurrent.CountDownLatch;\nimport java.util.concurrent.TimeUnit;\n",
      "TV acknowledgement imports")
 
+# Xiaomi MiTV-MOOQ0 Android TV 10: the stock SystemUI power dialog can be unavailable.
+# Open the exported Android TV Settings About page, which exposes Restart / Power off, instead.
+home_service = ROOT / "launcher/src/com/p8495pstar/tvassistant/launcher/HomeKeyService.java"
+once(home_service,
+"""    static volatile HomeKeyService running;
+""",
+"""    static volatile HomeKeyService running;
+
+    /** Opens the Xiaomi power-off screen when its Android TV power dialog is unavailable. */
+    static boolean openPowerMenu(Context context) {
+        boolean xiaomiMooq = "Xiaomi".equalsIgnoreCase(android.os.Build.MANUFACTURER)
+                && "MiTV-MOOQ0".equalsIgnoreCase(android.os.Build.MODEL);
+        if (xiaomiMooq) {
+            try {
+                Intent about = new Intent()
+                        .setClassName("com.android.tv.settings", "com.android.tv.settings.about.AboutActivity")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(about);
+                log("power: opened Android TV Settings About page on Xiaomi MiTV-MOOQ0");
+                return true;
+            } catch (Throwable t) {
+                log("power: About page unavailable on Xiaomi MiTV-MOOQ0, falling back to system power dialog: " + t);
+            }
+        }
+        HomeKeyService service = running;
+        if (service == null) return false;
+        try {
+            boolean ok = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
+            log("power: global power dialog " + (ok ? "requested" : "not available"));
+            return ok;
+        } catch (Throwable t) {
+            log("power: global power dialog failed: " + t);
+            return false;
+        }
+    }
+""", "Add Xiaomi MiTV-MOOQ0 power menu fallback")
+
+home_activity = ROOT / "launcher/src/com/p8495pstar/tvassistant/launcher/HomeActivity.java"
+once(home_activity,
+"""        HomeKeyService s = HomeKeyService.running;
+        boolean ok = false;
+        try {
+            if (s != null) ok = s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
+        } catch (Throwable t) {
+            HomeKeyService.log("power: " + t);
+        }
+""",
+"""        boolean ok = false;
+        try {
+            ok = HomeKeyService.openPowerMenu(this);
+        } catch (Throwable t) {
+            HomeKeyService.log("power: " + t);
+        }
+""", "Use shared Xiaomi-compatible power menu from TV home")
+
+once(java,
+"""        if (s == null) return false;
+        switch (k) {
+            case "back": return global(s, AccessibilityService.GLOBAL_ACTION_BACK);
+""",
+"""        if (s == null && !k.equals("power")) return false;
+        switch (k) {
+            case "back": return global(s, AccessibilityService.GLOBAL_ACTION_BACK);
+""", "Allow Xiaomi power action when accessibility service is not bound")
+
+once(java,
+"""            case "power": return global(s, AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
+""",
+"""            case "power": return onMain(() -> HomeKeyService.openPowerMenu(ctx));
+""", "Route mobile Wi-Fi power command through Xiaomi-compatible power menu")
+
 command_impl = """        private void command(String c) throws IOException {
             if (c.startsWith("q ")) {
                 int split = c.indexOf(' ', 2);
@@ -660,11 +731,11 @@ once(remote,
 
 # Bump the embedded TV launcher so phones install the acknowledgement-capable receiver.
 manifest = ROOT / "launcher/AndroidManifest.xml"
-once(manifest, 'android:versionCode="291"', 'android:versionCode="292"', "TV launcher versionCode")
-once(manifest, 'android:versionName="2.91"', 'android:versionName="2.92"', "TV launcher versionName")
+once(manifest, 'android:versionCode="291"', 'android:versionCode="293"', "TV launcher versionCode")
+once(manifest, 'android:versionName="2.91"', 'android:versionName="2.93"', "TV launcher versionName")
 manager = ROOT / "lib/services/adb_package_manager.dart"
 once(manager, "  static const bundledLauncherVersion = 291;\n",
-     "  static const bundledLauncherVersion = 292;\n", "Phone bundled launcher version")
+     "  static const bundledLauncherVersion = 293;\n", "Phone bundled launcher version")
 
 # Demo TV provides the same explicit shell completion marker as a real Android TV.
 demo = ROOT / "lib/services/demo_tv.dart"
@@ -869,6 +940,10 @@ checks = {
     "Mobile response stream": "Stream<RemoteCommandReply> get commandReplies" in remote.read_text(encoding="utf-8"),
     "Compact toast": "Duration(milliseconds: 900)" in screen.read_text(encoding="utf-8"),
     "Mouse click reply": "mouseWithReply(line)" in screen.read_text(encoding="utf-8"),
+    "Xiaomi About power path": "com.android.tv.settings.about.AboutActivity" in home_service.read_text(encoding="utf-8"),
+    "Wi-Fi power uses shared handler": 'case "power": return onMain(() -> HomeKeyService.openPowerMenu(ctx));' in java.read_text(encoding="utf-8"),
+    "TV Home power uses shared handler": "ok = HomeKeyService.openPowerMenu(this);" in home_activity.read_text(encoding="utf-8"),
+    "Bundled launcher version": 'android:versionCode="293"' in manifest.read_text(encoding="utf-8") and "bundledLauncherVersion = 293" in manager.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed: raise SystemExit("Remote acknowledgement patch failed checks: " + ", ".join(failed))
