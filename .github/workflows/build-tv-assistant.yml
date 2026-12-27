@@ -1,10 +1,11 @@
-name: Build TV Assistant 1.3.332
+name: Build TV Assistant 1.3.333
 
 on:
   push:
     branches:
       - feature/tv-assistant-1.3.323-radio
       - fix/tv-assistant-1.3.328-volume-center-signing
+      - fix/tv-assistant-xiaomi-mooq0-power-off
       - feature/tv-assistant-remote-command-confirmation
     paths:
       - ".github/workflows/build-tv-assistant.yml"
@@ -127,12 +128,12 @@ jobs:
           from pathlib import Path
           path = Path("source/pubspec.yaml")
           content = path.read_text(encoding="utf-8")
-          content, count = re.subn(r"(?m)^version: .+$", "version: 1.3.332+359", content, count=1)
+          content, count = re.subn(r"(?m)^version: .+$", "version: 1.3.333+360", content, count=1)
           if count != 1:
-              raise SystemExit("Could not bump TV Assistant version to 1.3.332+359")
+              raise SystemExit("Could not bump TV Assistant version to 1.3.333+360")
           path.write_text(content, encoding="utf-8")
           PY
-          grep -F 'version: 1.3.332+359' source/pubspec.yaml
+          grep -F 'version: 1.3.333+360' source/pubspec.yaml
           python3 - <<'PY'
           import re
           from pathlib import Path
@@ -242,7 +243,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/tvassistant-launcher.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk \
             | grep -F "package: name='com.p8495pstar.tvassistant.launcher'"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk | grep -F "versionCode='292' versionName='2.92'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/tvassistant-launcher.apk | grep -F "versionCode='293' versionName='2.93'"
 
       - name: Resolve Flutter dependencies and regenerate Android resources
         working-directory: source
@@ -316,7 +317,7 @@ jobs:
           BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.p8495pstar.tvassistant'"
           echo "$BADGING" | grep -F "application-label:'TV Assistant'"
-          echo "$BADGING" | grep -F "versionName='1.3.332'"
+          echo "$BADGING" | grep -F "versionName='1.3.333'"
 
           python3 - "$APK" <<'PY'
           import sys, zipfile
@@ -336,10 +337,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p TV-Assistant
-          cp source/build/app/outputs/flutter-apk/app-release.apk TV-Assistant/TV-Assistant-1.3.332.apk
-          sha256sum TV-Assistant/TV-Assistant-1.3.332.apk > TV-Assistant/TV-Assistant-1.3.332.apk.sha256
-          ls -lh TV-Assistant/TV-Assistant-1.3.332.apk
-          cat TV-Assistant/TV-Assistant-1.3.332.apk.sha256
+          cp source/build/app/outputs/flutter-apk/app-release.apk TV-Assistant/TV-Assistant-1.3.333.apk
+          sha256sum TV-Assistant/TV-Assistant-1.3.333.apk > TV-Assistant/TV-Assistant-1.3.333.apk.sha256
+          ls -lh TV-Assistant/TV-Assistant-1.3.333.apk
+          cat TV-Assistant/TV-Assistant-1.3.333.apk.sha256
 
       - name: Warn that release signing secrets are not configured
         if: env.RECENT_APPS_SIGNING_BUNDLE_B64 == ''
@@ -349,10 +350,10 @@ jobs:
         if: env.RECENT_APPS_SIGNING_BUNDLE_B64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: TV-Assistant-1.3.332
+          name: TV-Assistant-1.3.333
           path: |
-            TV-Assistant/TV-Assistant-1.3.332.apk
-            TV-Assistant/TV-Assistant-1.3.332.apk.sha256
+            TV-Assistant/TV-Assistant-1.3.333.apk
+            TV-Assistant/TV-Assistant-1.3.333.apk.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -360,7 +361,7 @@ jobs:
         if: env.RECENT_APPS_SIGNING_BUNDLE_B64 != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: "1.3.332"
+          VERSION: "1.3.333"
         run: |
           set -euo pipefail
           TAG="tv-assistant-v${VERSION}"
