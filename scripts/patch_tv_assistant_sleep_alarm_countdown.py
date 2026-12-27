@@ -522,7 +522,8 @@ checks = {
     "TV-side screen-off action": "GLOBAL_ACTION_LOCK_SCREEN" in service.read_text(encoding="utf-8"),
     "restored alarm after reboot": "SleepTimerReceiver.restore(app)" in boot.read_text(encoding="utf-8"),
     "TV deadline exposed": "sleepTimerAt" in state.read_text(encoding="utf-8"),
-    "detached shell timer removed": "_sleepPid" not in manager.read_text(encoding="utf-8"),
+    "TV-owned timer replaced detached shell timer": "Future<void> sleepTimer(TvDevice device, int minutes, {String? pin})" in manager.read_text(encoding="utf-8")
+        and ".SET_SLEEP_TIMER" in manager.read_text(encoding="utf-8"),
     "TV deadline query": "Future<int?> sleepTimerAt" in manager.read_text(encoding="utf-8"),
     "automatic launcher update": "_installOne(adb, apk" in manager.read_text(encoding="utf-8"),
     "countdown ticker": "_sleepTicker = Timer.periodic" in screen.read_text(encoding="utf-8"),
