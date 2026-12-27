@@ -352,9 +352,6 @@ once(screen,
   Timer? _sleepTicker;
   String? _sleepTv;
   bool _sleepFetchBusy = false;
-  String? _busy;
-  String? _sleepTv;
-  bool _sleepFetchBusy = false;
   String? _busy;''',
 "Add restored timer state")
 once(screen,
@@ -441,7 +438,9 @@ once(screen,
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sleepTicker?.cancel();
-    RemoteLayout.current.removeListener(_onLayout);''',
+    RemoteLayout.current.removeListener(_onLayout);
+    _sleepPoll?.cancel();
+    _closeMouse();''',
 "Restore countdown on resume and render visible status")
 once(screen,
 '''    final tv = ref.watch(currentTvProvider);
