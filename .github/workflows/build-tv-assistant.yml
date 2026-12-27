@@ -319,7 +319,31 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          flutter build apk --release --no-pub
+          LOG_FILE="$RUNNER_TEMP/tv-assistant-gradle-build.log"
+          MAX_ATTEMPTS=5
+          attempt=1
+          while true; do
+            echo "TV Assistant APK build attempt ${attempt}/${MAX_ATTEMPTS}"
+            set +e
+            flutter build apk --release --no-pub 2>&1 | tee "$LOG_FILE"
+            build_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$build_status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "TV Assistant APK build failed after ${MAX_ATTEMPTS} attempts."
+              exit "$build_status"
+            fi
+            if ! grep -Eiq '(^|[^0-9])429([^0-9]|$)|Too Many Requests|Could not GET https?://|Could not HEAD https?://|timed out|Temporary failure in name resolution|Connection reset|Connection refused' "$LOG_FILE"; then
+              echo "Build failed for a non-transient reason; not retrying."
+              exit "$build_status"
+            fi
+            delay=$((attempt * 45))
+            echo "Detected transient dependency/network failure; retrying in ${delay}s."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
