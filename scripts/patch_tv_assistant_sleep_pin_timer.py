@@ -8,7 +8,7 @@ ROOT = Path(sys.argv[1]).resolve()
 
 def once(path: Path, old: str, new: str, label: str) -> None:
     source = path.read_text(encoding="utf-8")
-    if new in source and old not in source:
+    if new in source:
         return
     if source.count(old) != 1:
         raise SystemExit(f"{label}: expected one anchor in {path}, got {source.count(old)}")
