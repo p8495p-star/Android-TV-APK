@@ -342,6 +342,14 @@ once(noadb,
     return result;
   }
 
+  Future<bool?> longKeyWithReply(int code) async {
+    if (atv != null) {
+      longKey(code);
+      return null;
+    }
+    return keyWithReply(code);
+  }
+
   void key(int code) {
     if (atv != null) {
 """, "No-ADB acknowledged command wrappers")
@@ -379,6 +387,14 @@ once(remote,
     try { _emitCommandReply(await link.keyWithReply(code)); }
     catch (e) {
       AppLog.error('remote command', 'LAN key $code: $e');
+      _emitCommandReply(false);
+    }
+  }
+
+  Future<void> _sendAltLongKey(AltLink link, int code) async {
+    try { _emitCommandReply(await link.longKeyWithReply(code)); }
+    catch (e) {
+      AppLog.error('remote command', 'LAN long key $code: $e');
       _emitCommandReply(false);
     }
   }
@@ -441,7 +457,7 @@ region(remote,
 
 region(remote,
 "  Future<PowerResult> power(String ip) async {\n",
-"  /// The TV's screen brightness 0–255 (settings system screen_brightness); null when the\n",
+"  /// The TV's screen brightness 0–255",
 """  Future<PowerResult> power(String ip) async {
     final a = _altFor(ip);
     if (a != null) {
@@ -470,7 +486,7 @@ region(remote,
 
 region(remote,
 "  Future<void> recents(String ip) async {\n",
-"  /// A raw input command (the mouse without the Home-key service: tap / swipe at the pointer).\n",
+"  /// A raw ",
 """  Future<void> recents(String ip) async {
     final a = _altFor(ip);
     if (a != null) {
@@ -497,7 +513,7 @@ region(remote,
 
 region(remote,
 "  /// A raw input command (the mouse without the Home-key service: tap / swipe at the pointer).\n",
-"  /// Types text into the focused field on the TV. Latin goes through input text; any\n",
+"  /// Types text into the focused field on the TV.",
 """  void input(String ip, String args) {
     final notify = !args.startsWith('m ') && !args.startsWith('s ') && args != 'e';
     unawaited(_enqueue(ip, () => args, input: true).then((_) {
@@ -510,7 +526,7 @@ region(remote,
   void longKey(String ip, int code) {
     final a = _altFor(ip);
     if (a != null) {
-      unawaited(_sendAltKey(a, code));
+      unawaited(_sendAltLongKey(a, code));
       return;
     }
     unawaited(_enqueue(ip, () => 'keyevent --longpress $code', input: true).then((_) {
@@ -803,6 +819,19 @@ once(screen,
     }
   }
 """, "Mouse click and long-press response")
+
+once(screen,
+"""    try {
+      await job();
+    } catch (e) {
+      final tv = ref.read(currentTvProvider);
+""",
+"""    try {
+      await job();
+      if (mounted) _showCommandReply(const RemoteCommandReply(true, true));
+    } catch (e) {
+      final tv = ref.read(currentTvProvider);
+""", "Show acknowledgement for completed one-off remote actions");
 
 add_strings([
     ("Телевизор подтвердил выполнение", "The TV confirmed the command was executed"),
