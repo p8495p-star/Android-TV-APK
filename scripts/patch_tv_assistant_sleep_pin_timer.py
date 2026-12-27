@@ -548,14 +548,6 @@ once(screen,
                 ? _sleepLockedBody(tv)
                 : SingleChildScrollView(''',
 "Show restricted remote during sleep PIN lock")
-once(screen,
-'''                   const HelpButton(),
-                   IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),''',
-'''                   const HelpButton(),
-                   if (tv != null)
-                     IconButton(tooltip: tr('Таймер сна'), onPressed: () => _sleep(tv), icon: const Icon(Icons.bedtime_rounded)),
-                   IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),''',
-"Expose sleep timer in the remote app bar")
 
 once(screen,
 '''          actions: [
@@ -573,6 +565,15 @@ once(screen,
                     IconButton(tooltip: tr('Голос'), onPressed: _openVoice, icon: const Icon(Icons.mic_rounded)),
                 ]),''',
 "Hide phone-only tools while locked")
+once(screen,
+'''                  const HelpButton(),
+                  IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),''',
+'''                  const HelpButton(),
+                  if (tv != null)
+                    IconButton(tooltip: tr('Таймер сна'), onPressed: () => _sleep(tv), icon: const Icon(Icons.bedtime_rounded)),
+                  IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),''',
+"Expose sleep timer in the remote app bar")
+
 once(screen,
 '''  /// A word of the mode switch on one line, smaller when it does not fit. With the bundled font''',
 '''  Widget _sleepStatusLoading() => Center(
