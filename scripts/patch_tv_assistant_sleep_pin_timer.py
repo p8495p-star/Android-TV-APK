@@ -549,6 +549,15 @@ once(screen,
                 : SingleChildScrollView(''',
 "Show restricted remote during sleep PIN lock")
 once(screen,
+'''                   const HelpButton(),
+                   IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),''',
+'''                   const HelpButton(),
+                   if (tv != null)
+                     IconButton(tooltip: tr('Таймер сна'), onPressed: () => _sleep(tv), icon: const Icon(Icons.bedtime_rounded)),
+                   IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),''',
+"Expose sleep timer in the remote app bar")
+
+once(screen,
 '''          actions: [
         const HelpButton(),
         IconButton(tooltip: tr('Настроить пульт'), onPressed: _openLayout, icon: const Icon(Icons.tune_rounded)),
@@ -630,6 +639,7 @@ checks = {
     "requested timer options": all(str(m) in screen.read_text(encoding="utf-8") for m in [1,5,10,15,20,25,30,40,50,60]),
     "PIN required before scheduling": "sleepTimer(tv, pick!, pin:" in screen.read_text(encoding="utf-8"),
     "voice timer duration choices": "const [1, 5, 10, 15, 20, 25, 30, 40, 50, 60]" in voice.read_text(encoding="utf-8"),
+    "sleep timer visible in app bar": "tooltip: tr('Таймер сна'), onPressed: () => _sleep(tv)" in screen.read_text(encoding="utf-8"),
     "launcher version 2.94": 'android:versionCode="294"' in manifest.read_text(encoding="utf-8") and "bundledLauncherVersion = 294" in manager.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]
