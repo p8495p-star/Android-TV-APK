@@ -15,6 +15,14 @@ def once(path: Path, old: str, new: str, label: str) -> None:
         raise SystemExit(f"{label}: expected exactly one anchor in {path}, got {source.count(old)}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
+def remove_once(path: Path, old: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    if old not in source:
+        return
+    if source.count(old) != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor in {path}, got {source.count(old)}")
+    path.write_text(source.replace(old, "", 1), encoding="utf-8")
+
 def region(path: Path, start: str, end: str, replacement: str, label: str) -> None:
     source = path.read_text(encoding="utf-8")
     if replacement.strip() in source:
@@ -216,11 +224,10 @@ once(boot,
         SleepTimerReceiver.restore(app);''',
 "Restore TV timer after reboot")
 
-once(manager,
+remove_once(manager,
 '''  static const _sleepPid = '/data/local/tmp/tvcleanzer_sleep';
 
 ''',
-'',
 "Remove obsolete detached shell timer PID")
 
 region(manager,
