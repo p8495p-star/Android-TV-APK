@@ -360,7 +360,9 @@ once(screen,
 "Add restored timer state")
 once(screen,
 '''    super.initState();
-    _notices = ref.read(remoteProvider.notifier).notices.listen(_snack);''',
+    final remote = ref.read(remoteProvider.notifier);
+    _notices = remote.notices.listen(_snack);
+    _commandReplies = remote.commandReplies.listen(_showCommandReply);''',
 '''    super.initState();
     WidgetsBinding.instance.addObserver(this);
     _sleepTicker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -372,7 +374,9 @@ once(screen,
         setState(() {});
       }
     });
-    _notices = ref.read(remoteProvider.notifier).notices.listen(_snack);''',
+    final remote = ref.read(remoteProvider.notifier);
+    _notices = remote.notices.listen(_snack);
+    _commandReplies = remote.commandReplies.listen(_showCommandReply);''',
 "Start live countdown ticker")
 once(screen,
 '''  @override
