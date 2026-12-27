@@ -491,7 +491,7 @@ once(manager,
 "Add direct TV-side sleep timer diagnostic commands")
 
 once(manager,
-'''      return '--- launcher: no answer from the TV ($m) ---\\\\n';''',
+'''      return '--- launcher: no answer from the TV ($m) ---\\n';''',
 '''      return '--- launcher: no answer from TV at ' + device.ipAddress + ':5555 (' + m + ') ---\\\\n';''',
 "Include ADB endpoint in connection failures")
 
