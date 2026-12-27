@@ -821,18 +821,13 @@ once(screen,
 """, "Mouse click and long-press response")
 
 once(screen,
-"""    try {
-      await job();
-      if (mounted) _showCommandReply(const RemoteCommandReply(true, true));
-    } catch (e) {
-      final tv = ref.read(currentTvProvider);
+"""      await ref.read(adbServiceProvider).sleepTimer(tv, pick);
+      setState(() {
 """,
-"""    try {
-      await job();
-      if (mounted) _showCommandReply(const RemoteCommandReply(true, true));
-    } catch (e) {
-      final tv = ref.read(currentTvProvider);
-""", "Show acknowledgement for completed one-off remote actions");
+"""      await ref.read(adbServiceProvider).sleepTimer(tv, pick);
+      _showCommandReply(const RemoteCommandReply(true, true));
+      setState(() {
+""", "Acknowledge successful TV sleep-timer commands");
 
 add_strings([
     ("Телевизор подтвердил выполнение", "The TV confirmed the command was executed"),
