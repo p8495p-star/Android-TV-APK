@@ -291,7 +291,8 @@ region(manager,
       if (minutes == 0) {
         final cancel = await adb.shell('am broadcast -n ' + launcherPkg
             + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at 0 2>&1');
-        if (!cancel.contains('result=1')) {
+        final cancelled = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+        if (!cancelled.contains('key=sleepTimerAt, value=0')) {
           throw AdbException('Телевизор не подтвердил отмену таймера: ' + cancel.trim());
         }
         return;
@@ -312,10 +313,10 @@ region(manager,
       if (pin != null) {
         final applied = await adb.shell('am broadcast -n ' + launcherPkg + '/.ConfigReceiver -a '
             + launcherPkg + '.APPLY --es sleepPin ' + _sq(pin) + ' 2>&1');
-        if (!applied.contains('result=1')) {
+        state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
+        if (!RegExp(r'key=sleepPinSet, value=1').hasMatch(state)) {
           throw AdbException('Не удалось сохранить PIN-код на телевизоре: ' + applied.trim());
         }
-        state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
       }
       if (!RegExp(r'key=sleepPinSet, value=1').hasMatch(state)) {
         throw AdbException('Сначала задайте 4-значный код в Пульте → Таймер выключения.');
@@ -325,9 +326,6 @@ region(manager,
       final scheduled = await adb.shell('am broadcast -n ' + launcherPkg
           + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at '
           + at.toString() + ' 2>&1');
-      if (!scheduled.contains('result=1')) {
-        throw AdbException('Телевизор не подтвердил запуск таймера: ' + scheduled.trim());
-      }
       final confirmed = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
       if (!confirmed.contains('key=sleepTimerAt, value=' + at.toString())) {
         throw AdbException('Таймер не сохранился на телевизоре. Повторите установку.');
