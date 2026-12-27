@@ -346,10 +346,13 @@ once(screen,
 '''class _RemoteScreenState extends ConsumerState<RemoteScreen> with WidgetsBindingObserver {''',
 "Observe app resume to restore the countdown")
 once(screen,
-'''  DateTime? _sleepAt;
+'''  Timer? _sleepPoll;
   String? _busy;''',
-'''  DateTime? _sleepAt;
+'''  Timer? _sleepPoll;
   Timer? _sleepTicker;
+  String? _sleepTv;
+  bool _sleepFetchBusy = false;
+  String? _busy;
   String? _sleepTv;
   bool _sleepFetchBusy = false;
   String? _busy;''',
@@ -373,7 +376,9 @@ once(screen,
 once(screen,
 '''  @override
   void dispose() {
-    RemoteLayout.current.removeListener(_onLayout);''',
+    RemoteLayout.current.removeListener(_onLayout);
+    _sleepPoll?.cancel();
+    _closeMouse();''',
 '''  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
