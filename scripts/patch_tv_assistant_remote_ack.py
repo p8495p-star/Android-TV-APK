@@ -512,7 +512,7 @@ region(remote,
 """, "Recent apps TV acknowledgement")
 
 region(remote,
-"  /// A raw input command (the mouse without the Home-key service: tap / swipe at the pointer).\n",
+"  /// A raw ",
 "  /// Types text into the focused field on the TV.",
 """  void input(String ip, String args) {
     final notify = !args.startsWith('m ') && !args.startsWith('s ') && args != 'e';
@@ -534,7 +534,7 @@ region(remote,
     }).catchError((_) async {
       if (await _fallback(ip)) {
         final alt = _altFor(ip);
-        if (alt != null) { await _sendAltKey(alt, code); return; }
+        if (alt != null) { await _sendAltLongKey(alt, code); return; }
       }
       _emitCommandReply(false);
     }));
@@ -823,6 +823,7 @@ once(screen,
 once(screen,
 """    try {
       await job();
+      if (mounted) _showCommandReply(const RemoteCommandReply(true, true));
     } catch (e) {
       final tv = ref.read(currentTvProvider);
 """,
