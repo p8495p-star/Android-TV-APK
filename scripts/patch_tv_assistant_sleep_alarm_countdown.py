@@ -255,7 +255,11 @@ region(manager,
       final out = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
       final match = RegExp(r'key=sleepTimerAt, value=(\\d+)').firstMatch(out);
       final at = match == null ? null : int.tryParse(match.group(1)!);
-      return at != null && at > 0 ? at : null;
+      if (at == null || at <= 0) return null;
+      final tvNow = int.tryParse((await adb.shell('date +%s')).trim());
+      if (tvNow == null || tvNow <= 0) return at;
+      // Convert the TV's remaining duration to the phone's clock domain.
+      return DateTime.now().millisecondsSinceEpoch + at - tvNow * 1000;
     } catch (_) {
       return null;
     } finally {
@@ -336,7 +340,11 @@ region(manager,
         throw AdbException('Сначала задайте 4-значный код в Пульте → Таймер выключения.');
       }
 
-      final at = DateTime.now().millisecondsSinceEpoch + minutes * 60 * 1000;
+      final tvNow = int.tryParse((await adb.shell('date +%s')).trim());
+      if (tvNow == null || tvNow <= 0) {
+        throw AdbException('Не удалось получить системное время телевизора.');
+      }
+      final at = tvNow * 1000 + minutes * 60 * 1000;
       final scheduled = await adb.shell('am broadcast -n ' + launcherPkg
           + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at '
           + at.toString() + ' 2>&1');
@@ -408,7 +416,7 @@ once(screen,
       setState(() {
         _sleepTv = tv.id;
         _sleepAt = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
-        _sleepMin = at == null ? 0 : ((_sleepAt!.difference(DateTime.now()).inSeconds + 59) ~/ 60).clamp(0, 60);
+        _sleepMin = at == null ? 0 : ((_sleepAt!.difference(DateTime.now()).inSeconds + 59) ~/ 60).clamp(0, 60).toInt();
       });
     } catch (e) {
       AppLog.error('sleep timer status', e);
