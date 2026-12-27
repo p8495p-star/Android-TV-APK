@@ -217,8 +217,7 @@ once(boot,
 "Restore TV timer after reboot")
 
 region(manager,
-'''  /// The timer and PIN state stay on the TV after the phone disconnects.
-  Future<bool?> sleepLockActive(TvDevice device) async {''',
+'''  Future<bool?> sleepLockActive(TvDevice device) async {''',
 '''  /// Fully uninstall an app the owner installed.''',
 '''  Future<bool?> sleepLockActive(TvDevice device) async {
     final adb = AdbClient.open(host: device.ipAddress, port: device.port);
