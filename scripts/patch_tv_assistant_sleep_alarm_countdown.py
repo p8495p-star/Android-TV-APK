@@ -101,7 +101,6 @@ import android.os.Build;
 
 /** A TV-owned exact sleep alarm; it is independent of the phone and launcher Activity. */
 public final class SleepTimerReceiver extends BroadcastReceiver {
-    static final String SET_ACTION = "com.p8495pstar.tvassistant.launcher.SET_SLEEP_TIMER";
     private static final String FIRE_ACTION = "com.p8495pstar.tvassistant.launcher.FIRE_SLEEP_TIMER";
     private static final String PREFS = "sleep_timer";
     private static final String DEADLINE = "deadline";
@@ -117,7 +116,7 @@ public final class SleepTimerReceiver extends BroadcastReceiver {
         return PendingIntent.getBroadcast(context, 0, intent, flags);
     }
 
-    private static void schedule(Context context, long at) {
+    static void schedule(Context context, long at) {
         Context app = context.getApplicationContext();
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(DEADLINE, at).apply();
         AlarmManager alarms = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
@@ -151,25 +150,6 @@ public final class SleepTimerReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || intent.getAction() == null) return;
-        if (SET_ACTION.equals(intent.getAction())) {
-            long at = intent.getLongExtra("at", 0L);
-            if (at > 0L && at <= System.currentTimeMillis()) {
-                setResultCode(2);
-                return;
-            }
-            try {
-                schedule(context, at);
-                HomeKeyService.log(at > 0L
-                        ? "sleep timer: alarm scheduled for " + at
-                        : "sleep timer: cancelled");
-                setResultCode(1);
-            } catch (Throwable t) {
-                HomeKeyService.log("sleep timer: could not schedule alarm: " + t);
-                setResultCode(2);
-            }
-            return;
-        }
-
         if (!FIRE_ACTION.equals(intent.getAction())) return;
         long at = deadline(context);
         if (at <= 0L) return;
@@ -203,11 +183,49 @@ public final class SleepTimerReceiver extends BroadcastReceiver {
 }
 ''', encoding="utf-8")
 
+
+control = launcher / "SleepTimerControlReceiver.java"
+control.write_text(```package com.p8495pstar.tvassistant.launcher;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Privileged ADB entry point; actual AlarmManager delivery uses the private receiver. */
+public final class SleepTimerControlReceiver extends BroadcastReceiver {
+    private static final String SET_ACTION = "com.p8495pstar.tvassistant.launcher.SET_SLEEP_TIMER";
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null || !SET_ACTION.equals(intent.getAction())) return;
+        long at = intent.getLongExtra("at", 0L);
+        if (at > 0L && at <= System.currentTimeMillis()) {
+            setResultCode(2);
+            return;
+        }
+        try {
+            SleepTimerReceiver.schedule(context, at);
+            HomeKeyService.log(at > 0L
+                    ? "sleep timer: alarm scheduled for " + at
+                    : "sleep timer: cancelled");
+            setResultCode(1);
+        } catch (Throwable t) {
+            HomeKeyService.log("sleep timer: could not schedule alarm: " + t);
+            setResultCode(2);
+        }
+    }
+}
+```, encoding="utf-8")
+
 once(manifest,
 '''        <receiver
             android:name=".ConfigReceiver"''',
 '''        <receiver
             android:name=".SleepTimerReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".SleepTimerControlReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
@@ -309,7 +327,7 @@ region(manager,
 
       if (minutes == 0) {
         final cancel = await adb.shell('am broadcast -n ' + launcherPkg
-            + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at 0 2>&1');
+            + '/.SleepTimerControlReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at 0 2>&1');
         final cancelled = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
         if (!cancelled.contains('key=sleepTimerAt, value=0')) {
           throw AdbException('Телевизор не подтвердил отмену таймера: ' + cancel.trim());
@@ -347,7 +365,7 @@ region(manager,
       }
       final at = tvNow * 1000 + minutes * 60 * 1000;
       final scheduled = await adb.shell('am broadcast -n ' + launcherPkg
-          + '/.SleepTimerReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at '
+          + '/.SleepTimerControlReceiver -a ' + launcherPkg + '.SET_SLEEP_TIMER --el at '
           + at.toString() + ' 2>&1');
       final confirmed = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
       if (!confirmed.contains('key=sleepTimerAt, value=' + at.toString())) {
@@ -511,14 +529,18 @@ add_strings([
     ("Изменить", "Change"),
 ])
 
-once(manifest, 'android:versionCode="294"', 'android:versionCode="295"', "TV launcher versionCode")
-once(manifest, 'android:versionName="2.94"', 'android:versionName="2.95"', "TV launcher versionName")
-once(manager, "  static const bundledLauncherVersion = 294;\n",
-     "  static const bundledLauncherVersion = 295;\n", "Phone bundled launcher version")
+once(manifest, 'android:versionCode="295"', 'android:versionCode="296"', "TV launcher versionCode")
+once(manifest, 'android:versionName="2.95"', 'android:versionName="2.96"', "TV launcher versionName")
+once(manager, "  static const bundledLauncherVersion = 295;\n",
+     "  static const bundledLauncherVersion = 296;\n", "Phone bundled launcher version")
 
 checks = {
     "TV AlarmManager receiver": receiver.is_file() and "setExactAndAllowWhileIdle" in receiver.read_text(encoding="utf-8"),
-    "TV alarm receiver manifest": ".SleepTimerReceiver" in manifest.read_text(encoding="utf-8"),
+    "TV alarm receiver manifest": '.SleepTimerReceiver' in manifest.read_text(encoding="utf-8"),
+    "internal AlarmManager receiver is not exported": 'android:name=".SleepTimerReceiver"\n            android:exported="false"' in manifest.read_text(encoding="utf-8"),
+    "ADB control receiver requires DUMP": 'android:name=".SleepTimerControlReceiver"\n            android:exported="true"\n            android:permission="android.permission.DUMP"' in manifest.read_text(encoding="utf-8"),
+    "ADB timer commands use the protected control receiver": "/.SleepTimerControlReceiver -a " in manager.read_text(encoding="utf-8")
+        and "/.SleepTimerReceiver -a " not in manager.read_text(encoding="utf-8"),
     "TV-side screen-off action": "GLOBAL_ACTION_LOCK_SCREEN" in service.read_text(encoding="utf-8"),
     "restored alarm after reboot": "SleepTimerReceiver.restore(app)" in boot.read_text(encoding="utf-8"),
     "TV deadline exposed": "sleepTimerAt" in state.read_text(encoding="utf-8"),
@@ -530,10 +552,10 @@ checks = {
     "refresh on resume": "didChangeAppLifecycleState" in screen.read_text(encoding="utf-8"),
     "visible countdown": "_sleepCountdown()" in screen.read_text(encoding="utf-8"),
     "timer deadline restored from TV": "sleepTimerAt(tv)" in screen.read_text(encoding="utf-8"),
-    "launcher version 2.95": 'android:versionCode="295"' in manifest.read_text(encoding="utf-8")
-        and "bundledLauncherVersion = 295" in manager.read_text(encoding="utf-8"),
+    "launcher version 2.96": 'android:versionCode="296"' in manifest.read_text(encoding="utf-8")
+        and "bundledLauncherVersion = 296" in manager.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("TV sleep timer patch failed checks: " + ", ".join(failed))
-print("TV sleep timer fixed: AlarmManager on TV, automatic launcher update, restored countdown and screen-off via AccessibilityService.")
+print("TV sleep timer fixed: private AlarmManager receiver, protected ADB control receiver, automatic launcher 2.96 update, restored countdown and screen-off.")
