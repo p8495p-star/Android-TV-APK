@@ -529,9 +529,9 @@ add_strings([
     ("Изменить", "Change"),
 ])
 
-once(manifest, 'android:versionCode="295"', 'android:versionCode="296"', "TV launcher versionCode")
-once(manifest, 'android:versionName="2.95"', 'android:versionName="2.96"', "TV launcher versionName")
-once(manager, "  static const bundledLauncherVersion = 295;\n",
+once(manifest, 'android:versionCode="294"', 'android:versionCode="296"', "TV launcher versionCode")
+once(manifest, 'android:versionName="2.94"', 'android:versionName="2.96"', "TV launcher versionName")
+once(manager, "  static const bundledLauncherVersion = 294;\n",
      "  static const bundledLauncherVersion = 296;\n", "Phone bundled launcher version")
 
 checks = {
