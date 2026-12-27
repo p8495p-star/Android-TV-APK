@@ -428,7 +428,7 @@ once(noadb,
 # Main remote controller: one stream carries both confirmations and explicit rejection.
 remote = ROOT / "lib/state/remote.dart"
 once(remote, "enum PowerResult { sent, wol, unreachable, needsPair }\n\nclass RemoteState {\n",
-"""enum PowerResult { sent, wol, unreachable }
+"""enum PowerResult { sent, wol, unreachable, needsPair }
 
 class RemoteCommandReply {
   final bool acknowledged;
@@ -984,6 +984,7 @@ add_strings([
     ("Телевизор подтвердил выполнение", "The TV confirmed the command was executed"),
     ("Команда отправлена — подтверждение ТВ недоступно", "Command sent — TV acknowledgement is unavailable"),
     ("Телевизор отклонил команду", "The TV rejected the command"),
+    ("Для управления питанием подключитесь через Google Android TV Remote.", "Pair Google Android TV Remote to control TV power."),
 ])
 
 checks = {
@@ -998,6 +999,7 @@ checks = {
     "Mouse click reply": "mouseWithReply(line)" in screen.read_text(encoding="utf-8"),
     "Xiaomi About power path": "com.android.tv.settings.about.AboutActivity" in home_service.read_text(encoding="utf-8"),
     "AYFR0 TV_POWER path": "tv.model.toUpperCase() == 'MITV-AYFR0'" in screen.read_text(encoding="utf-8") and "input keyevent 177" in remote.read_text(encoding="utf-8"),
+    "TV_POWER result enum": "enum PowerResult { sent, wol, unreachable, needsPair }" in remote.read_text(encoding="utf-8"),
     "AYFR0 LAN pairing path": "tvPower && a.kind == AltKind.lan" in remote.read_text(encoding="utf-8") and "AltKind.atv" in screen.read_text(encoding="utf-8"),
     "Wi-Fi power uses shared handler": 'case "power": return onMain(() -> HomeKeyService.openPowerMenu(ctx));' in java.read_text(encoding="utf-8"),
     "TV Home power uses shared handler": "ok = HomeKeyService.openPowerMenu(this);" in home_activity.read_text(encoding="utf-8"),
