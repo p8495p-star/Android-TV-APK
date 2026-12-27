@@ -89,7 +89,7 @@ once(prefs,
 
 once(config,
 '''    public void onReceive(Context context, Intent intent) {
-        if ("com.tvcleanzer.launcher.PASTE".equals(intent.getAction())) {''',
+        if ("com.p8495pstar.tvassistant.launcher.PASTE".equals(intent.getAction())) {''',
 '''    public void onReceive(Context context, Intent intent) {
         if ((context.getPackageName() + ".SLEEP_LOCK").equals(intent.getAction())) {
             Prefs p = new Prefs(context);
@@ -105,7 +105,7 @@ once(config,
             setResultCode(1);
             return;
         }
-        if ("com.tvcleanzer.launcher.PASTE".equals(intent.getAction())) {''',
+        if ("com.p8495pstar.tvassistant.launcher.PASTE".equals(intent.getAction())) {''',
 "Sleep-lock broadcast handler")
 once(config,
 '''        String pin = intent.getStringExtra("pin");
