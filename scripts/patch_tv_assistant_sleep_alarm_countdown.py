@@ -360,7 +360,13 @@ once(screen,
 '''    super.initState();
     WidgetsBinding.instance.addObserver(this);
     _sleepTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _sleepAt != null) setState(() {});
+      if (!mounted || _sleepAt == null) return;
+      if (!DateTime.now().isBefore(_sleepAt!)) {
+        final tv = ref.read(currentTvProvider);
+        if (tv != null) _refreshSleepTimer(tv);
+      } else {
+        setState(() {});
+      }
     });
     _notices = ref.read(remoteProvider.notifier).notices.listen(_snack);''',
 "Start live countdown ticker")
@@ -377,7 +383,7 @@ once(screen,
   }
 
   Future<void> _refreshSleepTimer(TvDevice tv) async {
-    if (_sleepFetchBusy || _sleepTv == tv.id) return;
+    if (_sleepFetchBusy) return;
     _sleepFetchBusy = true;
     try {
       final at = await ref.read(adbServiceProvider).sleepTimerAt(tv);
