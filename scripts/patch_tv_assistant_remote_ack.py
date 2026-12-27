@@ -534,24 +534,30 @@ region(remote,
 region(remote,
 "  Future<PowerResult> power(String ip) async {\n",
 "  /// The TV's screen brightness 0–255",
-"""  Future<PowerResult> power(String ip) async {
+"""  Future<PowerResult> power(String ip, {bool tvPower = false}) async {
+    final powerKey = tvPower ? Keys.tvPower : Keys.power;
     final a = _altFor(ip);
     if (a != null) {
-      await _sendAltKey(a, Keys.power);
+      // The launcher's AccessibilityService can show a power dialog but cannot inject
+      // KEYCODE_TV_POWER. Pair Google's Android TV Remote protocol for HDMI-CEC control.
+      if (tvPower && a.kind == AltKind.lan) return PowerResult.needsPair;
+      await _sendAltKey(a, powerKey);
       return PowerResult.sent;
     }
     try {
-      await _enqueue(ip, () => powerCmd);
+      await _enqueue(ip, () => tvPower ? 'input keyevent 177' : powerCmd);
       _emitCommandReply(true);
       return PowerResult.sent;
     } catch (_) {
       if (await _fallback(ip)) {
         final alt = _altFor(ip);
         if (alt != null) {
-          await _sendAltKey(alt, Keys.power);
+          if (tvPower && alt.kind == AltKind.lan) return PowerResult.needsPair;
+          await _sendAltKey(alt, powerKey);
           return PowerResult.sent;
         }
       }
+      if (tvPower && state.status == RemoteStatus.needsPair) return PowerResult.needsPair;
       final woke = await WakeOnLan.wake(ip);
       _emitCommandReply(woke ? null : false);
       return woke ? PowerResult.wol : PowerResult.unreachable;
@@ -759,6 +765,51 @@ once(demo,
 
 # Mobile UI gets a short floating message; the previous message is replaced.
 screen = ROOT / "lib/screens/remote_screen.dart"
+once(screen,
+"""  /// Power: over ADB, or Wake-on-LAN when the TV sleeps too deep to answer.
+  Future<void> _power(TvDevice tv) async {
+    final r = await ref.read(remoteProvider.notifier).power(tv.id);
+    switch (r) {
+      case PowerResult.sent:
+        break;
+      case PowerResult.wol:
+        _snack(tr('Телевизор не отвечал: отправили ему сигнал включения по сети. Если не включился, в настройках ТВ включите «Включение по сети» (Wake on LAN).'));
+      case PowerResult.unreachable:
+        _snack(tr('Телевизор не отвечает. Включите его обычным пультом один раз: после этого телефон научится его будить.'));
+    }
+  }""",
+"""  /// Xiaomi MiTV-AYFR0 is an HDMI source (TV Stick): use KEYCODE_TV_POWER / HDMI-CEC.
+  Future<void> _power(TvDevice tv) async {
+    final remote = ref.read(remoteProvider.notifier);
+    final xiaomiStick = tv.brand.toLowerCase() == 'xiaomi' &&
+        tv.model.toUpperCase() == 'MITV-AYFR0';
+    var r = await remote.power(tv.id, tvPower: xiaomiStick);
+    if (r == PowerResult.needsPair && xiaomiStick) {
+      setState(() => _pairing = true);
+      final error = await remote.pair(
+        tv.id,
+        AltKind.atv,
+        (left) => _askCode(AltKind.atv, left),
+      );
+      if (!mounted) return;
+      setState(() => _pairing = false);
+      if (error != null) {
+        _snack(error);
+        return;
+      }
+      r = await remote.power(tv.id, tvPower: true);
+    }
+    switch (r) {
+      case PowerResult.sent:
+        break;
+      case PowerResult.wol:
+        _snack(tr('Телевизор не отвечал: отправили ему сигнал включения по сети. Если не включился, в настройках ТВ включите «Включение по сети» (Wake on LAN).'));
+      case PowerResult.unreachable:
+        _snack(tr('Телевизор не отвечает. Включите его обычным пультом один раз: после этого телефон научится его будить.'));
+      case PowerResult.needsPair:
+        _snack(tr('Для управления питанием подключитесь через Google Android TV Remote.'));
+    }
+  }""", "Xiaomi TV Stick HDMI-CEC power command")
 once(screen, "  StreamSubscription<String>? _notices;\n  bool _pairing = false;\n",
      "  StreamSubscription<String>? _notices;\n  StreamSubscription<RemoteCommandReply>? _commandReplies;\n  bool _pairing = false;\n",
      "Mobile remote response subscription field")
@@ -946,6 +997,8 @@ checks = {
     "Compact toast": "Duration(milliseconds: 900)" in screen.read_text(encoding="utf-8"),
     "Mouse click reply": "mouseWithReply(line)" in screen.read_text(encoding="utf-8"),
     "Xiaomi About power path": "com.android.tv.settings.about.AboutActivity" in home_service.read_text(encoding="utf-8"),
+    "AYFR0 TV_POWER path": "tv.model.toUpperCase() == 'MITV-AYFR0'" in screen.read_text(encoding="utf-8") and "input keyevent 177" in remote.read_text(encoding="utf-8"),
+    "AYFR0 LAN pairing path": "tvPower && a.kind == AltKind.lan" in remote.read_text(encoding="utf-8") and "AltKind.atv" in screen.read_text(encoding="utf-8"),
     "Wi-Fi power uses shared handler": 'case "power": return onMain(() -> HomeKeyService.openPowerMenu(ctx));' in java.read_text(encoding="utf-8"),
     "TV Home power uses shared handler": "ok = HomeKeyService.openPowerMenu(this);" in home_activity.read_text(encoding="utf-8"),
     "Bundled launcher version": 'android:versionCode="293"' in manifest.read_text(encoding="utf-8") and "bundledLauncherVersion = 293" in manager.read_text(encoding="utf-8"),
