@@ -425,7 +425,7 @@ region(manager,
       }
 
       // Redundant TV-side shell timer survives a launcher process stop / AccessibilityService crash.
-      final job = 'echo ' + r'$' + ' > ' + pidFile + '; sleep ' + (minutes * 60).toString()
+      final job = 'echo ' + r'$$' + ' > ' + pidFile + '; sleep ' + (minutes * 60).toString()
           + '; am broadcast -n ' + launcherPkg + '/.SleepTimerControlReceiver -a '
           + launcherPkg + '.EXPIRE_SLEEP_TIMER >/dev/null 2>&1'
           + '; sleep 1; input keyevent 223; rm -f ' + pidFile;
