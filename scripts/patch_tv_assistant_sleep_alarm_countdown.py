@@ -216,6 +216,13 @@ once(boot,
         SleepTimerReceiver.restore(app);''',
 "Restore TV timer after reboot")
 
+once(manager,
+'''  static const _sleepPid = '/data/local/tmp/tvcleanzer_sleep';
+
+''',
+'',
+"Remove obsolete detached shell timer PID")
+
 region(manager,
 '''  Future<bool?> sleepLockActive(TvDevice device) async {''',
 '''  /// Fully uninstall an app the owner installed.''',
