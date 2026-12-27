@@ -427,7 +427,7 @@ once(noadb,
 
 # Main remote controller: one stream carries both confirmations and explicit rejection.
 remote = ROOT / "lib/state/remote.dart"
-once(remote, "enum PowerResult { sent, wol, unreachable, needsPair }\n\nclass RemoteState {\n",
+once(remote, "enum PowerResult { sent, wol, unreachable }\n\nclass RemoteState {\n",
 """enum PowerResult { sent, wol, unreachable, needsPair }
 
 class RemoteCommandReply {
