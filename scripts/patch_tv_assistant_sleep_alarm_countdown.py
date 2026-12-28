@@ -692,7 +692,7 @@ checks = {
     "visible countdown": "_sleepCountdown()" in screen.read_text(encoding="utf-8"),
     "timer deadline restored from TV": "sleepTimerAt(tv)" in screen.read_text(encoding="utf-8"),
     "launcher version 2.97": 'android:versionCode="297"' in manifest.read_text(encoding="utf-8")
-        and "bundledLauncherVersion = 296" in manager.read_text(encoding="utf-8"),
+        and "bundledLauncherVersion = 297" in manager.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
