@@ -324,7 +324,7 @@ region(manager,
 
       final installed = await _launcherVer(adb);
       if (installed < bundledLauncherVersion) {
-        throw AdbException('Для таймера с PIN обновите лаунчер телевизора до версии 2.94.');
+        throw AdbException('Для таймера с PIN обновите лаунчер телевизора до версии 2.97.');
       }
       var state = await adb.shell('content query --uri content://' + launcherPkg + '.state/settings 2>/dev/null');
       if (!RegExp(r'key=sleepServiceRunning, value=1').hasMatch(state)) {
@@ -640,6 +640,9 @@ checks = {
     "persistent TV lock": "sleepLockActive()" in prefs.read_text(encoding="utf-8"),
     "timer-expiry broadcast": ".SLEEP_LOCK" in config.read_text(encoding="utf-8") and "SLEEP_LOCK" in manifest.read_text(encoding="utf-8"),
     "four-digit TV keypad": activity.is_file() and "KEYCODE_DPAD_CENTER" in activity.read_text(encoding="utf-8"),
+    "automatic PIN verification after digit four": 'if (entered.length() == 4) verify();' in activity.read_text(encoding="utf-8"),
+    "no separate Enter button on PIN screen": 'T.t("Ввод")' not in activity.read_text(encoding="utf-8")
+        and 'Нажмите «Ввод»' not in activity.read_text(encoding="utf-8"),
     "strict TV key whitelist": "KEYCODE_TV_POWER" in service.read_text(encoding="utf-8") and "SleepLockActivity.up" in service.read_text(encoding="utf-8"),
     "phone status polling": "sleepLockActive(TvDevice device)" in manager.read_text(encoding="utf-8"),
     "requested timer options": all(str(m) in screen.read_text(encoding="utf-8") for m in [1,5,10,15,20,25,30,40,50,60]),

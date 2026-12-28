@@ -349,7 +349,7 @@ region(manager,
       if (installed < bundledLauncherVersion) {
         final apk = await bundledLauncherApk();
         if (apk == null) {
-          throw AdbException('В приложении нет встроенного лаунчера 2.95. Обновите TV Assistant.');
+          throw AdbException('В приложении нет встроенного лаунчера 2.97. Обновите TV Assistant.');
         }
         final result = await _installOne(adb, apk, const Duration(seconds: 90), flags: '-r');
         if (!result.contains('Success')) {
@@ -367,7 +367,7 @@ region(manager,
           await Future<void>.delayed(const Duration(seconds: 1));
         }
         if (!ready) {
-          throw AdbException('Лаунчер обновлён до 2.95, но служба «Кнопка Домой» ещё не запущена. Проверьте специальные возможности ТВ.');
+          throw AdbException('Лаунчер обновлён до 2.97, но служба «Кнопка Домой» ещё не запущена. Проверьте специальные возможности ТВ.');
         }
       }
 
@@ -663,10 +663,10 @@ add_strings([
     ("Изменить", "Change"),
 ])
 
-once(manifest, 'android:versionCode="294"', 'android:versionCode="296"', "TV launcher versionCode")
-once(manifest, 'android:versionName="2.94"', 'android:versionName="2.96"', "TV launcher versionName")
+once(manifest, 'android:versionCode="294"', 'android:versionCode="297"', "TV launcher versionCode")
+once(manifest, 'android:versionName="2.94"', 'android:versionName="2.97"', "TV launcher versionName")
 once(manager, "  static const bundledLauncherVersion = 294;\n",
-     "  static const bundledLauncherVersion = 296;\n", "Phone bundled launcher version")
+     "  static const bundledLauncherVersion = 297;\n", "Phone bundled launcher version")
 
 checks = {
     "TV AlarmManager receiver": receiver.is_file() and "setExactAndAllowWhileIdle" in receiver.read_text(encoding="utf-8"),
@@ -691,10 +691,10 @@ checks = {
     "refresh on resume": "didChangeAppLifecycleState" in screen.read_text(encoding="utf-8"),
     "visible countdown": "_sleepCountdown()" in screen.read_text(encoding="utf-8"),
     "timer deadline restored from TV": "sleepTimerAt(tv)" in screen.read_text(encoding="utf-8"),
-    "launcher version 2.96": 'android:versionCode="296"' in manifest.read_text(encoding="utf-8")
+    "launcher version 2.97": 'android:versionCode="297"' in manifest.read_text(encoding="utf-8")
         and "bundledLauncherVersion = 296" in manager.read_text(encoding="utf-8"),
 }
 failed = [name for name, ok in checks.items() if not ok]
 if failed:
     raise SystemExit("TV sleep timer patch failed checks: " + ", ".join(failed))
-print("TV sleep timer fixed: private AlarmManager receiver, protected ADB control receiver, automatic launcher 2.96 update, restored countdown and screen-off.")
+print("TV sleep timer fixed: private AlarmManager receiver, protected ADB control receiver, automatic launcher 2.97 update, restored countdown and screen-off.")
