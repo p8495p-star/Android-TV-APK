@@ -89,18 +89,6 @@ def github_list(path: str, token: str, *, per_page: int = 100, max_pages: int = 
     return items
 
 
-def branch_date(branch: dict[str, Any]) -> str:
-    details = ((branch.get("commit") or {}).get("commit") or {})
-    committer = details.get("committer") or {}
-    return iso(committer.get("date"))
-
-
-def branch_message(branch: dict[str, Any]) -> str:
-    details = ((branch.get("commit") or {}).get("commit") or {})
-    message = details.get("message") or "—"
-    return md_cell(message.splitlines()[0])
-
-
 def render_repository(label: str, repo: dict[str, Any],
                       branches: list[dict[str, Any]], tags: list[dict[str, Any]],
                       releases: list[dict[str, Any]], commits: list[dict[str, Any]],
@@ -120,16 +108,16 @@ def render_repository(label: str, repo: dict[str, Any],
         f"- Snapshot generated: {timestamp}", "",
         "Metadata journal only. Source files, APKs, repository secrets, .env files, logs, and local device/trading data are not copied.",
         "", "## Branches", "",
-        "| Branch | HEAD SHA | Commit date | HEAD message |",
-        "|---|---|---|---|",
+        "| Branch | HEAD SHA | Protected |",
+        "|---|---|---|",
     ]
-    for branch in sorted(branches, key=branch_date, reverse=True):
+    for branch in sorted(branches, key=lambda item: (item.get("name") or "").lower()):
         head = branch.get("commit") or {}
         sha = head.get("sha", "")
         branch_name = md_cell(branch.get("name"))
+        protected = "yes" if branch.get("protected") else "no"
         lines.append(
-            f"| {branch_name} | [{short_sha(sha)}](https://github.com/{full_name}/commit/{sha}) | "
-            f"{branch_date(branch)} | {branch_message(branch)} |"
+            f"| {branch_name} | [{short_sha(sha)}](https://github.com/{full_name}/commit/{sha}) | {protected} |"
         )
     if not branches:
         lines.append("| — | — | — | No branches returned |")
