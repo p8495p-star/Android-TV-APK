@@ -103,7 +103,7 @@ public final class SleepLockActivity extends Activity {
                 {"1", "2", "3"},
                 {"4", "5", "6"},
                 {"7", "8", "9"},
-                {T.t("Удалить"), "0", T.t("Ввод")}
+                {T.t("Удалить"), "0"}
         };
         for (String[] rowKeys : keys) {
             LinearLayout row = new LinearLayout(this);
@@ -150,14 +150,11 @@ public final class SleepLockActivity extends Activity {
             updateDots();
             return;
         }
-        if (T.t("Ввод").equals(label)) {
-            verify();
-            return;
-        }
         if (label.matches("[0-9]") && entered.length() < 4) {
             entered.append(label);
             updateDots();
-            if (entered.length() == 4) message.setText(T.t("Нажмите «Ввод» для подтверждения"));
+            // The four-digit PIN is checked immediately; no extra Enter button is needed.
+            if (entered.length() == 4) verify();
         }
     }
 
