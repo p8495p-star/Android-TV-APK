@@ -1,6 +1,6 @@
 import unittest
 
-from sync_project_journal import branch_date, branch_message, md_cell, render_index, render_repository, short_sha
+from sync_project_journal import md_cell, render_index, render_repository, short_sha
 
 
 class JournalRenderingTests(unittest.TestCase):
@@ -11,22 +11,14 @@ class JournalRenderingTests(unittest.TestCase):
         self.assertEqual(short_sha("1234567890abcdef"), "1234567890ab")
         self.assertEqual(short_sha(None), "—")
 
-    def test_branch_date_and_message_extract_nested_commit(self):
-        branch = {"commit": {"sha": "a" * 40, "commit": {
-            "committer": {"date": "2026-12-28T10:00:00Z"},
-            "message": "Fix issue\n\nMore details",
-        }}}
-        self.assertEqual(branch_date(branch), "2026-12-28 10:00 UTC")
-        self.assertEqual(branch_message(branch), "Fix issue")
-
-    def test_repository_document_contains_metadata_not_source(self):
+    def test_repository_document_uses_real_branch_api_fields(self):
         repo = {"name": "sample", "full_name": "p8495p-star/sample", "private": True,
                 "default_branch": "main", "pushed_at": "2026-12-28T10:00:00Z"}
-        branches = [{"name": "main", "commit": {"sha": "a" * 40, "commit": {
-            "committer": {"date": "2026-12-28T10:00:00Z"}, "message": "Initial commit"}}}]
+        branches = [{"name": "main", "protected": True, "commit": {"sha": "a" * 40}}]
         document = render_repository("Sample", repo, branches, [], [], [], "2026-12-28 10:00 UTC")
         self.assertIn("Default branch: main", document)
-        self.assertIn("Initial commit", document)
+        self.assertIn("main | [aaaaaaaaaaaa]", document)
+        self.assertIn("| yes |", document)
         self.assertIn("Source files", document)
         self.assertNotIn("SECRET_VALUE", document)
 
