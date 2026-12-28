@@ -27,7 +27,7 @@ Create one app in https://www.dropbox.com/developers/apps:
 - OAuth scopes: files.metadata.read and files.content.write only.
 - Save the app settings.
 
-Authorize the app using OAuth 2.0 authorization-code flow with offline access (token_access_type=offline) and PKCE, then securely store the returned refresh token as DROPBOX_REFRESH_TOKEN. Dropbox refresh tokens are required because Actions runs without the user actively signing in.
+Authorize the app using the OAuth 2.0 authorization-code flow with token_access_type=offline, then exchange the returned authorization code for a refresh token. This is a server-side workflow: keep the app secret in GitHub Actions Secrets and use the confidential-client code flow; PKCE is primarily for clients that cannot safely store an app secret. Store the returned refresh token as DROPBOX_REFRESH_TOKEN. Dropbox refresh tokens are required because Actions runs without the user actively signing in.
 
 The App Folder is a separate Dropbox area under Apps/ChatGPT GitHub Journal Sync/. It cannot update the existing /ChatGPT Projects Paper documents; it creates Markdown snapshots in its own app folder instead. This is intentional to avoid granting broad Full Dropbox access.
 
