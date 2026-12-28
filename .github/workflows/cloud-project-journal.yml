@@ -1,0 +1,70 @@
+name: Cloud project journal sync
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/scripts/**"
+      - ".github/workflows/cloud-project-journal.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-project-journal-sync
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: python -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+  sync:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check required secrets
+        id: secrets
+        shell: bash
+        env:
+          PROJECT_SYNC_GITHUB_TOKEN: ${{ secrets.PROJECT_SYNC_GITHUB_TOKEN }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+        run: |
+          missing=""
+          [[ -n "$PROJECT_SYNC_GITHUB_TOKEN" ]] || missing="$missing PROJECT_SYNC_GITHUB_TOKEN"
+          [[ -n "$DROPBOX_APP_KEY" ]] || missing="$missing DROPBOX_APP_KEY"
+          [[ -n "$DROPBOX_APP_SECRET" ]] || missing="$missing DROPBOX_APP_SECRET"
+          [[ -n "$DROPBOX_REFRESH_TOKEN" ]] || missing="$missing DROPBOX_REFRESH_TOKEN"
+          if [[ -n "$missing" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Cloud sync is not configured yet. Add these repository secrets:$missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipping without contacting GitHub or Dropbox." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Synchronize project journal to Dropbox
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          PROJECT_SYNC_GITHUB_TOKEN: ${{ secrets.PROJECT_SYNC_GITHUB_TOKEN }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+        run: python .github/scripts/sync_project_journal.py
